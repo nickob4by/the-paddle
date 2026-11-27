@@ -16,7 +16,10 @@ import {
   getEffectiveOpenPlayPrice,
   getEffectiveCourtHourlyRate,
   getEffectiveCourtEveningRate,
-  getEffectiveSlotRate
+  getEffectiveSlotRate,
+  isSameDayBookingBlockedByCutoff,
+  parseTimeToMinutes,
+  formatTime12h
 } from '@/lib/types';
 import {
   Clock,
@@ -47,6 +50,9 @@ interface CalendarSlotPickerProps {
   closureEndDate?: string;
   closureStartTime?: string;
   closureEndTime?: string;
+  bookingCutoffEnabled?: number;
+  bookingCutoffStartTime?: string;
+  bookingCutoffEndTime?: string;
   openPlayEnabled?: number;
   openPlayStartTime?: string;
   openPlayEndTime?: string;
@@ -79,6 +85,9 @@ export default function CalendarSlotPicker({
   closureEndDate = '',
   closureStartTime = '',
   closureEndTime = '',
+  bookingCutoffEnabled = 0,
+  bookingCutoffStartTime = '',
+  bookingCutoffEndTime = '',
   openPlayEnabled,
   openPlayStartTime,
   openPlayEndTime,
@@ -97,6 +106,7 @@ export default function CalendarSlotPicker({
   const [lastRefreshed, setLastRefreshed] = useState<string>('');
   const [openTime, setOpenTime] = useState<string>(initialOpenTime || '06:00');
   const [closeTime, setCloseTime] = useState<string>(initialCloseTime || '22:00');
+  const [cutoffTick, setCutoffTick] = useState<number>(0);
 
   const isDateInClosure = Boolean(
     isBookingDisabled ||
@@ -106,6 +116,23 @@ export default function CalendarSlotPicker({
   const hasPartialTimeWindow = Boolean(closureStartTime && closureEndTime && closureStartTime !== closureEndTime);
   const isAllDayClosure = isDateInClosure && !hasPartialTimeWindow;
   const isCurrentCourtInMaintenance = selectedCourt?.isActive === 0;
+
+  const hasValidBookingCutoff = useMemo(() => {
+    if (Number(bookingCutoffEnabled) !== 1) return false;
+    const startMins = parseTimeToMinutes(bookingCutoffStartTime);
+    const endMins = parseTimeToMinutes(bookingCutoffEndTime);
+    return startMins !== null && endMins !== null && startMins !== endMins;
+  }, [bookingCutoffEnabled, bookingCutoffStartTime, bookingCutoffEndTime]);
+
+  const isSameDayCutoffActive = useMemo(() => {
+    void cutoffTick;
+    if (!hasValidBookingCutoff || !selectedDate) return false;
+    return isSameDayBookingBlockedByCutoff(selectedDate, {
+      bookingCutoffEnabled,
+      bookingCutoffStartTime,
+      bookingCutoffEndTime
+    });
+  }, [hasValidBookingCutoff, selectedDate, bookingCutoffEnabled, bookingCutoffStartTime, bookingCutoffEndTime, cutoffTick]);
 
   const openPlaySettings = useMemo(() => ({
     openPlayEnabled: openPlayEnabled !== undefined ? openPlayEnabled : 1,
@@ -291,14 +318,25 @@ export default function CalendarSlotPicker({
     }
   }, [fetchBookings, selectedDate, selectedCourt?.id]);
 
-  // Auto-refresh every 6 seconds for live real-time synchronization
+  // Auto-refresh every 6 seconds for live real-time synchronization & cutoff boundary updates
   useEffect(() => {
     if (!selectedDate || !selectedCourt?.id) return;
     const interval = setInterval(() => {
       fetchBookings();
+      setCutoffTick((t) => t + 1);
+      if (
+        hasValidBookingCutoff &&
+        isSameDayBookingBlockedByCutoff(selectedDate, {
+          bookingCutoffEnabled,
+          bookingCutoffStartTime,
+          bookingCutoffEndTime
+        })
+      ) {
+        setSelectedSlots([]);
+      }
     }, 6000);
     return () => clearInterval(interval);
-  }, [fetchBookings, selectedDate, selectedCourt?.id]);
+  }, [fetchBookings, selectedDate, selectedCourt?.id, hasValidBookingCutoff, bookingCutoffEnabled, bookingCutoffStartTime, bookingCutoffEndTime]);
 
   // Date Navigation handlers
   const handlePrevDay = () => {
@@ -409,7 +447,7 @@ export default function CalendarSlotPicker({
 
   // Toggle slot selection
   const handleSlotToggle = (slot: string) => {
-    if (isSlotBooked(slot) || isSlotInPast(slot)) return;
+    if (isSameDayCutoffActive || isSlotBooked(slot) || isSlotInPast(slot)) return;
 
     if (selectedSlots.includes(slot)) {
       setSelectedSlots(selectedSlots.filter((s) => s !== slot));
@@ -768,6 +806,33 @@ export default function CalendarSlotPicker({
           );
         }
 
+        if (isSameDayCutoffActive) {
+          return (
+            <div className="mt-6 sm:mt-7 p-6 sm:p-10 rounded-2xl bg-amber-500/10 border border-amber-500/30 text-center animate-in fade-in">
+              <Clock className="w-10 h-10 sm:w-12 sm:h-12 text-amber-500 mx-auto mb-3" />
+              <h3 className="text-base sm:text-lg font-black text-slate-950 dark:text-white">
+                Same-Day Booking Closed for Today
+              </h3>
+              <p className="text-xs sm:text-sm text-slate-600 dark:text-slate-300 max-w-lg mx-auto mt-2 leading-relaxed">
+                Online same-day bookings are paused daily from{' '}
+                <strong className="text-slate-900 dark:text-white">{formatTime12h(bookingCutoffStartTime)}</strong> to{' '}
+                <strong className="text-slate-900 dark:text-white">{formatTime12h(bookingCutoffEndTime)}</strong> (PH Time).
+                You can still reserve a court for tomorrow or any upcoming date!
+              </p>
+              <div className="mt-4 flex flex-wrap items-center justify-center gap-2.5">
+                <button
+                  type="button"
+                  onClick={handleNextDay}
+                  className="inline-flex items-center gap-1.5 px-5 py-2.5 rounded-xl bg-lime-500 hover:bg-lime-400 text-slate-950 font-black text-xs sm:text-sm shadow-md shadow-lime-500/25 transition-all cursor-pointer hover:scale-105 active:scale-95"
+                >
+                  <span>Book for Tomorrow</span>
+                  <ChevronRight className="w-4 h-4 stroke-[3]" />
+                </button>
+              </div>
+            </div>
+          );
+        }
+
         if (isCurrentCourtInMaintenance) {
           return (
             <div className="mt-6 sm:mt-7 p-6 sm:p-10 rounded-2xl bg-amber-500/10 border border-amber-500/30 text-center animate-in fade-in">
@@ -798,6 +863,18 @@ export default function CalendarSlotPicker({
 
         return (
           <>
+            {/* Same-day cutoff informational notice (when viewing today before cutoff begins) */}
+            {isToday && hasValidBookingCutoff && !isSameDayCutoffActive && (
+              <div className="mt-5 p-3 sm:p-3.5 rounded-xl bg-slate-100/80 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700/70 flex items-center gap-2.5 text-xs text-slate-700 dark:text-slate-300 font-medium animate-in fade-in">
+                <Clock className="w-4 h-4 text-amber-500 flex-shrink-0" />
+                <span>
+                  Same-day booking cutoff: Today&apos;s online bookings close from{' '}
+                  <strong className="text-slate-900 dark:text-white">{formatTime12h(bookingCutoffStartTime)}</strong> to{' '}
+                  <strong className="text-slate-900 dark:text-white">{formatTime12h(bookingCutoffEndTime)}</strong> (PH Time).
+                </span>
+              </div>
+            )}
+
             {/* Partial Closure Announcement for the current day */}
             {isDateInClosure && hasPartialTimeWindow && (
               <div className="mt-5 p-3 sm:p-3.5 rounded-xl bg-amber-500/10 border border-amber-500/30 flex items-center gap-2.5 text-xs text-amber-950 dark:text-amber-200 font-medium animate-in fade-in">
@@ -1107,7 +1184,7 @@ export default function CalendarSlotPicker({
 })()}
 
       {/* Bottom Summary Bar */}
-      {!isAllDayClosure && !isCurrentCourtInMaintenance && selectedSlots.length > 0 && selectedDate && selectedCourt && (
+      {!isAllDayClosure && !isSameDayCutoffActive && !isCurrentCourtInMaintenance && selectedSlots.length > 0 && selectedDate && selectedCourt && (
         <div className="mt-6 sm:mt-8 p-4 sm:p-5 bg-slate-100 dark:bg-slate-800/90 rounded-2xl border border-lime-500/50 shadow-xl flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 sm:gap-4 animate-in fade-in slide-in-from-bottom-2">
           <div className="space-y-0.5 sm:space-y-1">
             <div className="flex flex-wrap items-center gap-2">
@@ -1164,7 +1241,7 @@ export default function CalendarSlotPicker({
         </div>
       )}
 
-      {!isAllDayClosure && !isCurrentCourtInMaintenance && selectedSlots.length === 0 && (
+      {!isAllDayClosure && !isSameDayCutoffActive && !isCurrentCourtInMaintenance && selectedSlots.length === 0 && (
         <div className="mt-5 sm:mt-6 p-3 sm:p-4 rounded-xl bg-slate-50 dark:bg-slate-950/40 border border-slate-200 dark:border-slate-800/80 flex items-center gap-2.5 text-slate-500 dark:text-slate-400 text-xs sm:text-sm">
           <AlertCircle className="w-4 h-4 sm:w-5 sm:h-5 text-amber-500 dark:text-amber-400 flex-shrink-0" />
           <span>Click on one or more available time slots above to select your play time.</span>

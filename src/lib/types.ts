@@ -106,6 +106,9 @@ export interface SystemSettings {
   closureEndDate?: string;
   closureStartTime?: string; // e.g. "05:00"
   closureEndTime?: string;   // e.g. "13:00"
+  bookingCutoffEnabled?: number;   // 1 = enabled, 0 = disabled
+  bookingCutoffStartTime?: string; // "HH:MM" (24h PH time), e.g. "22:00"
+  bookingCutoffEndTime?: string;   // "HH:MM" (24h PH time), e.g. "06:00"
   openPlayEnabled?: number;   // 1 = enabled, 0 = disabled
   openPlayStartTime?: string; // e.g. "05:00"
   openPlayEndTime?: string;   // e.g. "11:00"
@@ -323,6 +326,87 @@ export function isHourInClosureRange(
     // Crosses midnight, e.g. 22:00 to 05:00
     return slotH >= startH || slotH < endH;
   }
+}
+
+export interface PhilippineNow {
+  dateStr: string;      // YYYY-MM-DD in Asia/Manila (UTC+8)
+  hours: number;        // 0..23
+  minutes: number;      // 0..59
+  totalMinutes: number; // 0..1439
+}
+
+export function getPhilippineNow(now: Date = new Date()): PhilippineNow {
+  const phTime = new Date(now.getTime() + (8 * 60 + now.getTimezoneOffset()) * 60000);
+  const year = phTime.getFullYear();
+  const month = String(phTime.getMonth() + 1).padStart(2, '0');
+  const day = String(phTime.getDate()).padStart(2, '0');
+  const hours = phTime.getHours();
+  const minutes = phTime.getMinutes();
+
+  return {
+    dateStr: `${year}-${month}-${day}`,
+    hours,
+    minutes,
+    totalMinutes: hours * 60 + minutes
+  };
+}
+
+export function parseTimeToMinutes(timeStr?: string): number | null {
+  if (!timeStr || typeof timeStr !== 'string') return null;
+  const trimmed = timeStr.trim();
+  const match = /^(\d{1,2}):(\d{2})$/.exec(trimmed);
+  if (!match) return null;
+
+  const h = parseInt(match[1], 10);
+  const m = parseInt(match[2], 10);
+  if (Number.isNaN(h) || Number.isNaN(m) || m < 0 || m > 59) return null;
+  if (h === 24 && m === 0) return 1440;
+  if (h < 0 || h > 23) return null;
+
+  return h * 60 + m;
+}
+
+export function formatTime12h(timeStr?: string): string {
+  if (!timeStr) return '';
+  const mins = parseTimeToMinutes(timeStr);
+  if (mins === null) return timeStr;
+
+  const normalized = mins === 1440 ? 0 : mins;
+  const h = Math.floor(normalized / 60);
+  const m = normalized % 60;
+  const ampm = h >= 12 ? 'PM' : 'AM';
+  const displayHour = h % 12 === 0 ? 12 : h % 12;
+  return `${displayHour}:${String(m).padStart(2, '0')} ${ampm}`;
+}
+
+export function isCurrentTimeInBookingCutoff(
+  settings?: Partial<SystemSettings> | null,
+  now: Date = new Date()
+): boolean {
+  if (!settings || Number(settings.bookingCutoffEnabled) !== 1) return false;
+
+  const startMins = parseTimeToMinutes(settings.bookingCutoffStartTime);
+  const endMins = parseTimeToMinutes(settings.bookingCutoffEndTime);
+  if (startMins === null || endMins === null || startMins === endMins) return false;
+
+  const { totalMinutes } = getPhilippineNow(now);
+
+  if (startMins < endMins) {
+    return totalMinutes >= startMins && totalMinutes < endMins;
+  }
+  // Overnight window crossing midnight, e.g. 22:00 to 06:00
+  return totalMinutes >= startMins || totalMinutes < endMins;
+}
+
+export function isSameDayBookingBlockedByCutoff(
+  bookingDate: string,
+  settings?: Partial<SystemSettings> | null,
+  now: Date = new Date()
+): boolean {
+  if (!bookingDate) return false;
+  const { dateStr } = getPhilippineNow(now);
+  if (bookingDate !== dateStr) return false;
+  return isCurrentTimeInBookingCutoff(settings, now);
 }
 
 export interface Product {

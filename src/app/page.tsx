@@ -36,6 +36,9 @@ export default function HomePage() {
   const [closureEndDate, setClosureEndDate] = useState<string>('');
   const [closureStartTime, setClosureStartTime] = useState<string>('');
   const [closureEndTime, setClosureEndTime] = useState<string>('');
+  const [bookingCutoffEnabled, setBookingCutoffEnabled] = useState<number>(0);
+  const [bookingCutoffStartTime, setBookingCutoffStartTime] = useState<string>('');
+  const [bookingCutoffEndTime, setBookingCutoffEndTime] = useState<string>('');
   const [noticeBannerEnabled, setNoticeBannerEnabled] = useState<boolean>(false);
   const [scheduledPriceChanges, setScheduledPriceChanges] = useState<string>('[]');
   const [openPlaySettings, setOpenPlaySettings] = useState<{
@@ -79,6 +82,9 @@ export default function HomePage() {
           closureEndDate: end = '',
           closureStartTime: startTimeVal = '',
           closureEndTime: endTimeVal = '',
+          bookingCutoffEnabled: cutoffEnabled = 0,
+          bookingCutoffStartTime: cutoffStart = '',
+          bookingCutoffEndTime: cutoffEnd = '',
           openPlayEnabled = 1,
           openPlayStartTime = '05:00',
           openPlayEndTime = '11:00',
@@ -98,6 +104,9 @@ export default function HomePage() {
         setClosureEndDate(end);
         setClosureStartTime(startTimeVal || '');
         setClosureEndTime(endTimeVal || '');
+        setBookingCutoffEnabled(Number(cutoffEnabled) === 1 ? 1 : 0);
+        setBookingCutoffStartTime(cutoffStart || '');
+        setBookingCutoffEndTime(cutoffEnd || '');
         setNoticeBannerEnabled(Number(noticeBannerEnabled) === 1);
         setScheduledPriceChanges(settingsData.settings.scheduledPriceChanges || '[]');
         setOpenPlaySettings({
@@ -316,6 +325,9 @@ export default function HomePage() {
                 closureEndDate={closureEndDate}
                 closureStartTime={closureStartTime}
                 closureEndTime={closureEndTime}
+                bookingCutoffEnabled={bookingCutoffEnabled}
+                bookingCutoffStartTime={bookingCutoffStartTime}
+                bookingCutoffEndTime={bookingCutoffEndTime}
                 openPlayEnabled={openPlaySettings.openPlayEnabled}
                 openPlayStartTime={openPlaySettings.openPlayStartTime}
                 openPlayEndTime={openPlaySettings.openPlayEndTime}

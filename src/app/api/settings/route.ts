@@ -1,6 +1,6 @@
 import { NextResponse } from 'next/server';
 import db from '@/lib/db';
-import { SystemSettings } from '@/lib/types';
+import { SystemSettings, parseTimeToMinutes } from '@/lib/types';
 
 let schemaMigrated = false;
 async function ensureSettingsSchema() {
@@ -15,7 +15,10 @@ async function ensureSettingsSchema() {
     "ALTER TABLE settings ADD COLUMN openPlayDays TEXT DEFAULT '[\"MON\",\"TUE\",\"WED\",\"THU\",\"FRI\",\"SAT\",\"SUN\"]'",
     'ALTER TABLE settings ADD COLUMN noticeBannerEnabled INTEGER DEFAULT 0',
     "ALTER TABLE settings ADD COLUMN scheduledPriceChanges TEXT DEFAULT '[]'",
-    'ALTER TABLE settings ADD COLUMN ownerPin TEXT DEFAULT "owner123"'
+    'ALTER TABLE settings ADD COLUMN ownerPin TEXT DEFAULT "owner123"',
+    'ALTER TABLE settings ADD COLUMN bookingCutoffEnabled INTEGER DEFAULT 0',
+    'ALTER TABLE settings ADD COLUMN bookingCutoffStartTime TEXT DEFAULT ""',
+    'ALTER TABLE settings ADD COLUMN bookingCutoffEndTime TEXT DEFAULT ""'
   ];
 
   for (const sql of columnsToAdd) {
@@ -32,6 +35,7 @@ const SELECT_SETTINGS_COLS = `
   id, gcashQrUrl, gcashAccountName, gcashNumber,
   courtOpenTime, courtCloseTime, isBookingDisabled,
   closureReason, closureBannerText, closureStartDate, closureEndDate, closureStartTime, closureEndTime,
+  bookingCutoffEnabled, bookingCutoffStartTime, bookingCutoffEndTime,
   openPlayEnabled, openPlayStartTime, openPlayEndTime, openPlayPrice, openPlayCapacity, openPlayCourtIds, openPlayDays,
   noticeBannerEnabled, scheduledPriceChanges,
   updatedAt
@@ -49,6 +53,9 @@ export async function GET(request: Request) {
     const rawSettings = (res.rows[0] || {}) as any;
     const settings: Omit<SystemSettings, 'adminPin'> = {
       ...rawSettings,
+      bookingCutoffEnabled: rawSettings.bookingCutoffEnabled !== undefined && rawSettings.bookingCutoffEnabled !== null ? Number(rawSettings.bookingCutoffEnabled) : 0,
+      bookingCutoffStartTime: rawSettings.bookingCutoffStartTime || '',
+      bookingCutoffEndTime: rawSettings.bookingCutoffEndTime || '',
       openPlayEnabled: rawSettings.openPlayEnabled !== undefined && rawSettings.openPlayEnabled !== null ? Number(rawSettings.openPlayEnabled) : 1,
       openPlayStartTime: rawSettings.openPlayStartTime || '05:00',
       openPlayEndTime: rawSettings.openPlayEndTime || '11:00',
@@ -91,6 +98,9 @@ export async function PUT(request: Request) {
       closureEndDate,
       closureStartTime,
       closureEndTime,
+      bookingCutoffEnabled,
+      bookingCutoffStartTime,
+      bookingCutoffEndTime,
       openPlayEnabled,
       openPlayStartTime,
       openPlayEndTime,
@@ -121,6 +131,23 @@ export async function PUT(request: Request) {
       }
     }
 
+    if (Number(bookingCutoffEnabled) === 1) {
+      const startMins = parseTimeToMinutes(bookingCutoffStartTime);
+      const endMins = parseTimeToMinutes(bookingCutoffEndTime);
+      if (startMins === null || endMins === null) {
+        return NextResponse.json(
+          { success: false, error: 'Please provide valid Start and End times for the Daily Same-Day Booking Cutoff.' },
+          { status: 400 }
+        );
+      }
+      if (startMins === endMins) {
+        return NextResponse.json(
+          { success: false, error: 'Daily Same-Day Booking Cutoff start and end times cannot be identical.' },
+          { status: 400 }
+        );
+      }
+    }
+
     const updatedAt = new Date().toISOString();
 
     await db.execute({
@@ -139,6 +166,9 @@ export async function PUT(request: Request) {
                 closureEndDate = COALESCE(?, closureEndDate),
                 closureStartTime = COALESCE(?, closureStartTime),
                 closureEndTime = COALESCE(?, closureEndTime),
+                bookingCutoffEnabled = COALESCE(?, bookingCutoffEnabled),
+                bookingCutoffStartTime = COALESCE(?, bookingCutoffStartTime),
+                bookingCutoffEndTime = COALESCE(?, bookingCutoffEndTime),
                 openPlayEnabled = COALESCE(?, openPlayEnabled),
                 openPlayStartTime = COALESCE(?, openPlayStartTime),
                 openPlayEndTime = COALESCE(?, openPlayEndTime),
@@ -165,6 +195,9 @@ export async function PUT(request: Request) {
         closureEndDate !== undefined ? closureEndDate : null,
         closureStartTime !== undefined ? closureStartTime : null,
         closureEndTime !== undefined ? closureEndTime : null,
+        bookingCutoffEnabled !== undefined ? Number(bookingCutoffEnabled) : null,
+        bookingCutoffStartTime !== undefined ? String(bookingCutoffStartTime).trim() : null,
+        bookingCutoffEndTime !== undefined ? String(bookingCutoffEndTime).trim() : null,
         openPlayEnabled !== undefined ? Number(openPlayEnabled) : null,
         openPlayStartTime !== undefined ? openPlayStartTime : null,
         openPlayEndTime !== undefined ? openPlayEndTime : null,
@@ -187,6 +220,9 @@ export async function PUT(request: Request) {
     const rawSettings = (updatedRes.rows[0] || {}) as any;
     const settings: Omit<SystemSettings, 'adminPin'> = {
       ...rawSettings,
+      bookingCutoffEnabled: rawSettings.bookingCutoffEnabled !== undefined && rawSettings.bookingCutoffEnabled !== null ? Number(rawSettings.bookingCutoffEnabled) : 0,
+      bookingCutoffStartTime: rawSettings.bookingCutoffStartTime || '',
+      bookingCutoffEndTime: rawSettings.bookingCutoffEndTime || '',
       openPlayEnabled: rawSettings.openPlayEnabled !== undefined && rawSettings.openPlayEnabled !== null ? Number(rawSettings.openPlayEnabled) : 1,
       openPlayStartTime: rawSettings.openPlayStartTime || '05:00',
       openPlayEndTime: rawPlaySettingsEndTime(rawSettings),

@@ -15,7 +15,10 @@ import {
   parseScheduledPriceChanges,
   getEffectiveSlotRate,
   getEffectiveOpenPlayPrice,
-  getEffectiveCourtHourlyRate
+  getEffectiveCourtHourlyRate,
+  isCurrentTimeInBookingCutoff,
+  formatTime12h,
+  parseTimeToMinutes
 } from '@/lib/types';
 import { siteConfig } from '@/lib/config';
 
@@ -293,6 +296,9 @@ export default function AdminPage() {
   const [settingsClosureEndDate, setSettingsClosureEndDate] = useState('');
   const [settingsClosureStartTime, setSettingsClosureStartTime] = useState('');
   const [settingsClosureEndTime, setSettingsClosureEndTime] = useState('');
+  const [settingsBookingCutoffEnabled, setSettingsBookingCutoffEnabled] = useState(false);
+  const [settingsBookingCutoffStartTime, setSettingsBookingCutoffStartTime] = useState('22:00');
+  const [settingsBookingCutoffEndTime, setSettingsBookingCutoffEndTime] = useState('06:00');
   const [settingsNoticeBannerEnabled, setSettingsNoticeBannerEnabled] = useState(false);
   const [settingsPin, setSettingsPin] = useState('');
   const [settingsCurrentOwnerPin, setSettingsCurrentOwnerPin] = useState('');
@@ -483,6 +489,9 @@ export default function AdminPage() {
           setSettingsClosureEndDate(settingsData.settings.closureEndDate || '');
           setSettingsClosureStartTime(settingsData.settings.closureStartTime || '');
           setSettingsClosureEndTime(settingsData.settings.closureEndTime || '');
+          setSettingsBookingCutoffEnabled(Number(settingsData.settings.bookingCutoffEnabled) === 1);
+          setSettingsBookingCutoffStartTime(settingsData.settings.bookingCutoffStartTime || '22:00');
+          setSettingsBookingCutoffEndTime(settingsData.settings.bookingCutoffEndTime || '06:00');
           setSettingsNoticeBannerEnabled(Number(settingsData.settings.noticeBannerEnabled) === 1);
           setSettingsOpenPlayEnabled(settingsData.settings.openPlayEnabled !== 0);
           setSettingsOpenPlayStartTime(settingsData.settings.openPlayStartTime || '05:00');
@@ -1497,6 +1506,9 @@ export default function AdminPage() {
           closureEndDate: settingsClosureEndDate,
           closureStartTime: settingsClosureStartTime,
           closureEndTime: settingsClosureEndTime,
+          bookingCutoffEnabled: settingsBookingCutoffEnabled ? 1 : 0,
+          bookingCutoffStartTime: settingsBookingCutoffStartTime,
+          bookingCutoffEndTime: settingsBookingCutoffEndTime,
           noticeBannerEnabled: settingsNoticeBannerEnabled ? 1 : 0,
           openPlayEnabled: settingsOpenPlayEnabled ? 1 : 0,
           openPlayStartTime: settingsOpenPlayStartTime,
@@ -5166,6 +5178,123 @@ export default function AdminPage() {
                     </div>
                   </div>
                 </div>
+
+                {/* Daily Same-Day Booking Cutoff (Current Clock Time / PH Time) */}
+                {(() => {
+                  const cutoffStartMins = parseTimeToMinutes(settingsBookingCutoffStartTime);
+                  const cutoffEndMins = parseTimeToMinutes(settingsBookingCutoffEndTime);
+                  const hasValidCutoffRange =
+                    cutoffStartMins !== null &&
+                    cutoffEndMins !== null &&
+                    cutoffStartMins !== cutoffEndMins;
+                  const isCutoffBlockingNow =
+                    settingsBookingCutoffEnabled &&
+                    hasValidCutoffRange &&
+                    isCurrentTimeInBookingCutoff({
+                      bookingCutoffEnabled: 1,
+                      bookingCutoffStartTime: settingsBookingCutoffStartTime,
+                      bookingCutoffEndTime: settingsBookingCutoffEndTime
+                    });
+
+                  return (
+                    <div className="p-3.5 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 space-y-3">
+                      <div className="flex items-center justify-between gap-2">
+                        <div className="space-y-0.5 pr-2">
+                          <div className="flex flex-wrap items-center gap-2">
+                            <span className="text-xs font-bold text-slate-900 dark:text-white flex items-center gap-1.5">
+                              <Clock className="w-3.5 h-3.5 text-amber-500" />
+                              Daily Same-Day Booking Cutoff (Optional)
+                            </span>
+                            <span
+                              className={`text-[10px] px-2 py-0.5 rounded-full font-bold ${
+                                isCutoffBlockingNow
+                                  ? 'bg-rose-500/15 text-rose-700 dark:text-rose-400 border border-rose-500/30'
+                                  : settingsBookingCutoffEnabled
+                                  ? 'bg-emerald-500/15 text-emerald-700 dark:text-emerald-400 border border-emerald-500/30'
+                                  : 'bg-slate-200 dark:bg-slate-700 text-slate-500 dark:text-slate-400 border border-slate-300 dark:border-slate-600'
+                              }`}
+                            >
+                              {isCutoffBlockingNow
+                                ? '● Active Now (Blocking Today)'
+                                : settingsBookingCutoffEnabled
+                                ? '● Scheduled (Enabled)'
+                                : '○ Off'}
+                            </span>
+                          </div>
+                          <p className="text-[11px] text-slate-500 dark:text-slate-400">
+                            Block clients from placing same-day bookings during this daily Philippine Time window (e.g. 10:00 PM – 6:00 AM). Clients can still book before the start time, and future dates remain open.
+                          </p>
+                        </div>
+                        <label className="relative inline-flex items-center cursor-pointer ml-2 flex-shrink-0">
+                          <input
+                            type="checkbox"
+                            checked={settingsBookingCutoffEnabled}
+                            onChange={(e) => setSettingsBookingCutoffEnabled(e.target.checked)}
+                            className="sr-only peer"
+                          />
+                          <div className="w-11 h-6 bg-slate-200 peer-focus:outline-none rounded-full peer dark:bg-slate-700 peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-slate-300 after:border after:rounded-full after:h-5 after:w-5 after:transition-all dark:border-slate-600 peer-checked:bg-amber-500"></div>
+                        </label>
+                      </div>
+
+                      <div className="flex flex-wrap gap-1.5">
+                        {[
+                          { label: '10:00 PM – 6:00 AM', start: '22:00', end: '06:00' },
+                          { label: '9:00 PM – 5:00 AM', start: '21:00', end: '05:00' },
+                          { label: '11:00 PM – 6:00 AM', start: '23:00', end: '06:00' }
+                        ].map((preset) => (
+                          <button
+                            key={preset.label}
+                            type="button"
+                            onClick={() => {
+                              setSettingsBookingCutoffEnabled(true);
+                              setSettingsBookingCutoffStartTime(preset.start);
+                              setSettingsBookingCutoffEndTime(preset.end);
+                            }}
+                            className="px-2 py-1 rounded-lg bg-amber-500/10 border border-amber-500/30 text-[10px] font-bold text-amber-800 dark:text-amber-300 hover:bg-amber-500/20 transition-colors cursor-pointer"
+                          >
+                            + {preset.label}
+                          </button>
+                        ))}
+                      </div>
+
+                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                        <div>
+                          <label className="block text-[11px] font-semibold text-slate-600 dark:text-slate-400 mb-1">
+                            Block Starts At (PH Time)
+                          </label>
+                          <input
+                            type="time"
+                            value={settingsBookingCutoffStartTime}
+                            onChange={(e) => setSettingsBookingCutoffStartTime(e.target.value)}
+                            className="w-full px-3 py-2 bg-slate-50 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 rounded-xl text-xs text-slate-900 dark:text-white [color-scheme:light] dark:[color-scheme:dark]"
+                          />
+                        </div>
+                        <div>
+                          <label className="block text-[11px] font-semibold text-slate-600 dark:text-slate-400 mb-1">
+                            Block Ends At / Reopens (PH Time)
+                          </label>
+                          <input
+                            type="time"
+                            value={settingsBookingCutoffEndTime}
+                            onChange={(e) => setSettingsBookingCutoffEndTime(e.target.value)}
+                            className="w-full px-3 py-2 bg-slate-50 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 rounded-xl text-xs text-slate-900 dark:text-white [color-scheme:light] dark:[color-scheme:dark]"
+                          />
+                        </div>
+                      </div>
+
+                      {settingsBookingCutoffEnabled && !hasValidCutoffRange ? (
+                        <p className="text-[11px] font-semibold text-rose-600 dark:text-rose-400">
+                          Start and end times must both be set and cannot be identical.
+                        </p>
+                      ) : settingsBookingCutoffEnabled && hasValidCutoffRange ? (
+                        <p className="text-[11px] text-amber-800 dark:text-amber-300 bg-amber-500/10 border border-amber-500/25 rounded-lg px-2.5 py-1.5">
+                          Every day from <strong>{formatTime12h(settingsBookingCutoffStartTime)}</strong> to{' '}
+                          <strong>{formatTime12h(settingsBookingCutoffEndTime)}</strong> (PH Time), clients cannot place same-day bookings. Advance bookings for future dates stay open.
+                        </p>
+                      ) : null}
+                    </div>
+                  );
+                })()}
 
                 {/* Master Notice Banner Toggle */}
                 <div className="flex items-center justify-between p-3.5 rounded-xl bg-slate-50 dark:bg-slate-800/80 border border-slate-200 dark:border-slate-700">

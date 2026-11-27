@@ -11,17 +11,27 @@ import {
   isHourInClosureRange,
   isOpenPlayActiveOnDate,
   isCourtParticipatingInOpenPlay,
-  isHourInOpenPlayWindow
+  isHourInOpenPlayWindow,
+  isSameDayBookingBlockedByCutoff,
+  formatTime12h
 } from '@/lib/types';
 import crypto from 'crypto';
 
 let schemaMigrated = false;
 async function ensureBookingsSchema() {
   if (schemaMigrated) return;
-  try {
-    await db.execute("ALTER TABLE bookings ADD COLUMN bookingType TEXT DEFAULT 'STANDARD'");
-  } catch {
-    // Column already exists or table altered
+  const migrations = [
+    "ALTER TABLE bookings ADD COLUMN bookingType TEXT DEFAULT 'STANDARD'",
+    'ALTER TABLE settings ADD COLUMN bookingCutoffEnabled INTEGER DEFAULT 0',
+    'ALTER TABLE settings ADD COLUMN bookingCutoffStartTime TEXT DEFAULT ""',
+    'ALTER TABLE settings ADD COLUMN bookingCutoffEndTime TEXT DEFAULT ""'
+  ];
+  for (const sql of migrations) {
+    try {
+      await db.execute(sql);
+    } catch {
+      // Column already exists or table altered
+    }
   }
   schemaMigrated = true;
 }
@@ -165,16 +175,30 @@ export async function POST(request: Request) {
       );
     }
 
-    // Fetch system settings for closures and open play configuration
+    // Fetch system settings for closures, daily cutoff, and open play configuration
     const settingsRes = await db.execute({
       sql: `SELECT id, isBookingDisabled, closureReason, closureBannerText, closureStartDate, closureEndDate,
-                   closureStartTime, closureEndTime, openPlayEnabled, openPlayStartTime, openPlayEndTime,
+                   closureStartTime, closureEndTime, bookingCutoffEnabled, bookingCutoffStartTime, bookingCutoffEndTime,
+                   openPlayEnabled, openPlayStartTime, openPlayEndTime,
                    openPlayPrice, openPlayCapacity, openPlayCourtIds, openPlayDays, scheduledPriceChanges
             FROM settings WHERE id = ?`,
       args: ['default']
     });
 
     const settings: SystemSettings = (settingsRes.rows[0] || {}) as any;
+
+    // Enforce Daily Same-Day Booking Cutoff (PH Time) for client bookings only
+    if (!isAdmin && isSameDayBookingBlockedByCutoff(bookingDate, settings, nowUtc)) {
+      const startLabel = formatTime12h(settings.bookingCutoffStartTime);
+      const endLabel = formatTime12h(settings.bookingCutoffEndTime);
+      return NextResponse.json(
+        {
+          success: false,
+          error: `Same-day online bookings are closed between ${startLabel} and ${endLabel} (PH time). You can still book for tomorrow or future dates!`
+        },
+        { status: 400 }
+      );
+    }
 
     if (!isAdmin && bookingDate === phTodayStr) {
       if (isPass) {
