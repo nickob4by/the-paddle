@@ -123,6 +123,7 @@ import {
   ArrowLeftRight,
   CalendarRange,
   CalendarDays,
+  Users,
   Printer,
   Download,
   Wrench,
@@ -335,7 +336,8 @@ export default function AdminPage() {
   const [selectedAnalyticsDate, setSelectedAnalyticsDate] = useState<string>('');
   const [selectedAnalyticsDateEnd, setSelectedAnalyticsDateEnd] = useState<string>('');
   const [syncTableWithDate, setSyncTableWithDate] = useState<boolean>(true);
-  const [isAnalyticsExpanded, setIsAnalyticsExpanded] = useState<boolean>(true);
+  const [isAnalyticsExpanded, setIsAnalyticsExpanded] = useState<boolean>(false);
+  const [settingsSection, setSettingsSection] = useState<'payments' | 'availability' | 'openplay' | 'pricing' | 'security'>('payments');
   const [currentDate, setCurrentDate] = useState<Date | null>(null);
 
   // Day navigation helper for specific date analytics
@@ -2366,21 +2368,18 @@ export default function AdminPage() {
                   className="h-8 sm:h-9 w-auto object-contain hidden dark:block"
                 />
               </div>
-              <span className="font-extrabold text-xs sm:text-sm tracking-tight uppercase px-2 py-0.5 rounded bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 border border-slate-200 dark:border-slate-700">
+              <span className="font-semibold text-xs tracking-tight px-2 py-0.5 rounded-md bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 border border-slate-200 dark:border-slate-700">
                 Admin
               </span>
             </Link>
-            <span className="text-[10px] sm:text-xs px-2 py-0.5 rounded-full bg-emerald-500/15 text-emerald-700 dark:text-emerald-400 border border-emerald-500/30 font-semibold hidden md:inline-block">
-              Authorized
-            </span>
           </div>
 
           <div className="flex items-center gap-1.5 sm:gap-3 flex-shrink-0">
             {/* Live Sync Status Indicator */}
             {lastSynced && (
-              <div className="hidden lg:flex items-center gap-1.5 px-2.5 py-1.5 rounded-full bg-slate-100 dark:bg-slate-800 text-[11px] text-slate-500 dark:text-slate-400 border border-slate-200 dark:border-slate-700">
-                <span className={`w-2 h-2 rounded-full ${isSyncing ? 'bg-amber-500 animate-ping' : 'bg-lime-500'}`} />
-                <span>Live Sync: {lastSynced}</span>
+              <div className="hidden lg:flex items-center gap-1.5 px-2 text-xs text-slate-500 dark:text-slate-400 tabular-nums">
+                <span className={`w-2 h-2 rounded-full ${isSyncing ? 'bg-amber-500' : 'bg-emerald-500'}`} />
+                <span>Synced {lastSynced}</span>
               </div>
             )}
 
@@ -2482,28 +2481,53 @@ export default function AdminPage() {
       {/* Main Admin Content */}
       <main className="max-w-7xl mx-auto px-3 sm:px-6 lg:px-8 py-5 sm:py-8 w-full flex-1">
         {/* Consolidated Executive Financial & Analytics Command Center */}
-        <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-3xl p-4 sm:p-6 shadow-sm mb-6 sm:mb-8 transition-colors">
-          {/* Top Row: Title, Timeframe Filter Chips, & Collapse Toggle */}
-          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-4 mb-4 border-b border-slate-100 dark:border-slate-800">
-            <div className="flex items-center gap-2.5">
-              <div className="p-2 rounded-xl bg-lime-500/15 text-lime-600 dark:text-lime-400">
-                <BarChart3 className="w-5 h-5" />
+        <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-3.5 sm:p-5 shadow-xs mb-5 sm:mb-6 transition-colors">
+          {/* Top Row: Title, Compact KPI Summary (when collapsed), Timeframe Filter, & Collapse Toggle */}
+          <div className={`flex flex-col lg:flex-row lg:items-center justify-between gap-3 ${isAnalyticsExpanded ? 'pb-4 mb-4 border-b border-slate-100 dark:border-slate-800' : ''}`}>
+            <div className="flex flex-wrap items-center gap-3 min-w-0">
+              <div className="flex items-center gap-2.5">
+                <div className="p-2 rounded-xl bg-lime-500/15 text-lime-700 dark:text-lime-400 flex-shrink-0">
+                  <BarChart3 className="w-4 h-4 sm:w-5 sm:h-5" />
+                </div>
+                <div>
+                  <h3 className="text-sm sm:text-base font-bold text-slate-950 dark:text-white leading-tight">
+                    Revenue & Operations
+                  </h3>
+                  {isAnalyticsExpanded && (
+                    <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
+                      Court bookings, mini store retail sales, and cash flow reconciliation.
+                    </p>
+                  )}
+                </div>
               </div>
-              <div>
-                <h3 className="text-base sm:text-lg font-black text-slate-950 dark:text-white flex items-center gap-2">
-                  <span>Revenue & Operations Intelligence</span>
-                  <span className="text-[10px] font-bold uppercase px-2 py-0.5 rounded-full bg-lime-500/15 text-lime-700 dark:text-lime-400 border border-lime-500/30">
-                    Live
-                  </span>
-                </h3>
-                <p className="text-xs text-slate-500 dark:text-slate-400">
-                  Real-time court bookings, mini store retail sales, and cash flow reconciliation.
-                </p>
-              </div>
+
+              {/* Compact Inline Summary Strip when collapsed so operational tabs stay above the fold */}
+              {!isAnalyticsExpanded && (
+                <div className="flex flex-wrap items-center gap-x-4 gap-y-1 pl-0 sm:pl-3 sm:border-l border-slate-200 dark:border-slate-800 text-xs tabular-nums">
+                  <div className="flex items-baseline gap-1.5">
+                    <span className="text-slate-500 dark:text-slate-400 font-medium">Paid:</span>
+                    <span className="font-bold text-slate-950 dark:text-white text-sm">₱{analyticsTotalPaidRev.toLocaleString()}</span>
+                  </div>
+                  <div className="flex items-baseline gap-1.5">
+                    <span className="text-slate-500 dark:text-slate-400 font-medium">Cash:</span>
+                    <span className="font-semibold text-emerald-700 dark:text-emerald-400">₱{analyticsCashPaidTotal.toLocaleString()}</span>
+                  </div>
+                  <div className="flex items-baseline gap-1.5">
+                    <span className="text-slate-500 dark:text-slate-400 font-medium">GCash:</span>
+                    <span className="font-semibold text-blue-700 dark:text-blue-400">₱{analyticsGcashPaidTotal.toLocaleString()}</span>
+                  </div>
+                  {analyticsCourtPendingRev > 0 && (
+                    <div className="flex items-baseline gap-1.5">
+                      <span className="text-slate-500 dark:text-slate-400 font-medium">Pending:</span>
+                      <span className="font-semibold text-amber-700 dark:text-amber-400">₱{analyticsCourtPendingRev.toLocaleString()}</span>
+                    </div>
+                  )}
+                </div>
+              )}
             </div>
 
             {/* Timeframe Filter Controls & Expand/Collapse */}
-            <div className="flex flex-wrap items-center gap-2 self-start sm:self-auto">
+            <div className="flex flex-wrap items-center gap-2 self-start lg:self-auto">
               {/* Presets Segmented Bar */}
               <div className="inline-flex items-center p-1 rounded-xl bg-slate-100 dark:bg-slate-800">
                 {(['TODAY', 'WEEK', 'MONTH', 'ALL'] as const).map((tf) => (
@@ -2513,9 +2537,9 @@ export default function AdminPage() {
                       setTimeFilter(tf);
                       if (tf === 'TODAY' && todayStr) setSelectedAnalyticsDate(todayStr);
                     }}
-                    className={`px-3 py-1.5 rounded-lg text-xs font-bold transition-all cursor-pointer ${
+                    className={`px-2.5 sm:px-3 py-1 rounded-lg text-xs font-semibold transition-colors cursor-pointer ${
                       timeFilter === tf
-                        ? 'bg-white dark:bg-slate-900 text-lime-600 dark:text-lime-400 shadow-sm'
+                        ? 'bg-white dark:bg-slate-900 text-lime-700 dark:text-lime-400 shadow-xs'
                         : 'text-slate-600 dark:text-slate-400 hover:text-slate-950 dark:hover:text-white'
                     }`}
                   >
@@ -2582,13 +2606,14 @@ export default function AdminPage() {
                 <span className="hidden md:inline">Range</span>
               </button>
 
-              {/* Collapse/Expand Chart */}
+              {/* Collapse/Expand Analytics Details */}
               <button
                 onClick={() => setIsAnalyticsExpanded(!isAnalyticsExpanded)}
-                className="p-2 rounded-xl bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-600 dark:text-slate-400 transition-colors cursor-pointer"
-                title={isAnalyticsExpanded ? 'Collapse Chart' : 'Expand Chart'}
+                className="px-2.5 py-1.5 rounded-xl bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-300 text-xs font-semibold transition-colors cursor-pointer flex items-center gap-1"
+                title={isAnalyticsExpanded ? 'Collapse Analytics' : 'Expand Analytics'}
               >
-                {isAnalyticsExpanded ? <ChevronUp className="w-4 h-4" /> : <ChevronDown className="w-4 h-4" />}
+                <span>{isAnalyticsExpanded ? 'Hide' : 'Details'}</span>
+                {isAnalyticsExpanded ? <ChevronUp className="w-3.5 h-3.5" /> : <ChevronDown className="w-3.5 h-3.5" />}
               </button>
             </div>
           </div>
@@ -2598,7 +2623,7 @@ export default function AdminPage() {
             <div className="mb-4 p-2.5 rounded-2xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-800 flex flex-wrap items-center justify-between gap-3 text-xs animate-in fade-in duration-200">
               <div className="flex items-center gap-2">
                 <span className="font-bold text-slate-700 dark:text-slate-300 flex items-center gap-1.5">
-                  <CalendarRange className="w-3.5 h-3.5 text-lime-600 dark:text-lime-400" />
+                  <CalendarRange className="w-3.5 h-3.5 text-lime-700 dark:text-lime-400" />
                   Date Range:
                 </span>
                 <input
@@ -2626,55 +2651,56 @@ export default function AdminPage() {
                     : 'bg-white dark:bg-slate-900 border-slate-200 dark:border-slate-700 text-slate-500'
                 }`}
               >
-                <span className={`w-1.5 h-1.5 rounded-full ${syncTableWithDate ? 'bg-lime-500 animate-pulse' : 'bg-slate-400'}`} />
+                <span className={`w-1.5 h-1.5 rounded-full ${syncTableWithDate ? 'bg-lime-500' : 'bg-slate-400'}`} />
                 Sync Table: {syncTableWithDate ? 'Active' : 'Off'}
               </button>
             </div>
           )}
 
-          {/* KPI Metrics Cards (5 Dedicated Headline Cards with Interactive Quick-Filtering) */}
-          <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-2.5 sm:gap-3.5">
+          {/* KPI Metrics Cards (Shown when Analytics is expanded) */}
+          {isAnalyticsExpanded && (
+          <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-2.5 sm:gap-3.5 tabular-nums">
             {/* Card 1: Total Revenue - Confirmed / Paid Income Only */}
             <div
               onClick={() => setSelectedPaymentMethodFilter('ALL')}
-              className={`col-span-2 sm:col-span-1 p-3 sm:p-4 rounded-xl sm:rounded-2xl border shadow-sm flex flex-col justify-between cursor-pointer transition-all ${
+              className={`col-span-2 sm:col-span-1 p-3.5 sm:p-4 rounded-xl border flex flex-col justify-between cursor-pointer transition-colors ${
                 selectedPaymentMethodFilter === 'ALL'
-                  ? 'bg-gradient-to-br from-lime-500/10 via-white to-white dark:from-lime-500/10 dark:via-slate-900 dark:to-slate-900 border-lime-500/50 ring-2 ring-lime-500/30'
-                  : 'bg-white dark:bg-slate-900 border-slate-200 dark:border-slate-800 hover:border-lime-400'
+                  ? 'bg-lime-500/[0.06] dark:bg-lime-500/10 border-lime-600/40 dark:border-lime-500/50'
+                  : 'bg-white dark:bg-slate-900 border-slate-200 dark:border-slate-800 hover:border-slate-300 dark:hover:border-slate-700'
               }`}
               title="Click to show all payment methods in table"
             >
               <div>
-                <div className="flex items-center justify-between text-slate-500 dark:text-slate-400 text-[10px] sm:text-[11px]">
-                  <span className="font-bold text-lime-700 dark:text-lime-400 uppercase tracking-wide">
+                <div className="flex items-center justify-between text-slate-600 dark:text-slate-400 text-xs">
+                  <span className="font-medium">
                     {timeFilter === 'TODAY'
-                      ? "Today's Revenue"
+                      ? "Today's revenue"
                       : timeFilter === 'DATE'
                       ? `Revenue (${selectedAnalyticsDate})`
                       : timeFilter === 'RANGE'
-                      ? 'Period Revenue'
+                      ? 'Period revenue'
                       : timeFilter === 'WEEK'
-                      ? '7-Day Revenue'
+                      ? '7-day revenue'
                       : timeFilter === 'MONTH'
-                      ? 'Monthly Revenue'
-                      : 'All-Time Revenue'}
+                      ? 'Monthly revenue'
+                      : 'All-time revenue'}
                   </span>
-                  <DollarSign className="w-3.5 h-3.5 text-lime-600 dark:text-lime-400 flex-shrink-0" />
+                  <DollarSign className="w-3.5 h-3.5 text-lime-700 dark:text-lime-400 flex-shrink-0" />
                 </div>
-                <div className="flex items-baseline gap-1.5 mt-1 sm:mt-1.5">
-                  <span className="text-xl sm:text-2xl lg:text-3xl font-black text-slate-950 dark:text-white block tracking-tight">
+                <div className="flex items-baseline gap-1.5 mt-1.5">
+                  <span className="text-xl sm:text-2xl font-bold text-slate-950 dark:text-white block tracking-tight">
                     ₱{analyticsTotalPaidRev.toLocaleString()}
                   </span>
-                  <span className="text-[10px] uppercase font-bold text-slate-400">Paid</span>
+                  <span className="text-xs font-medium text-slate-500 dark:text-slate-400">paid</span>
                 </div>
               </div>
-              <div className="mt-2 pt-2 border-t border-slate-200/60 dark:border-slate-800 space-y-0.5 text-[10px] text-slate-500 dark:text-slate-400">
+              <div className="mt-2.5 pt-2 border-t border-slate-200/70 dark:border-slate-800 space-y-0.5 text-xs text-slate-600 dark:text-slate-400">
                 <div className="flex items-center justify-between font-medium">
-                  <span className="text-emerald-600 dark:text-emerald-400">Cash: ₱{analyticsCashPaidTotal.toLocaleString()}</span>
-                  <span className="text-blue-600 dark:text-blue-400">GCash: ₱{analyticsGcashPaidTotal.toLocaleString()}</span>
+                  <span className="text-emerald-700 dark:text-emerald-400">Cash: ₱{analyticsCashPaidTotal.toLocaleString()}</span>
+                  <span className="text-blue-700 dark:text-blue-400">GCash: ₱{analyticsGcashPaidTotal.toLocaleString()}</span>
                 </div>
                 {analyticsCourtPendingRev > 0 && (
-                  <p className="text-amber-600 dark:text-amber-400 font-semibold truncate pt-0.5">
+                  <p className="text-amber-700 dark:text-amber-400 font-medium truncate pt-0.5">
                     Pending at desk: ₱{analyticsCourtPendingRev.toLocaleString()}
                   </p>
                 )}
@@ -2684,39 +2710,38 @@ export default function AdminPage() {
             {/* Card 2: Cash Revenue Card (Physical in-drawer cash) */}
             <div
               onClick={() => setSelectedPaymentMethodFilter((prev) => (prev === 'CASH' ? 'ALL' : 'CASH'))}
-              className={`p-3 sm:p-4 rounded-xl sm:rounded-2xl border shadow-sm flex flex-col justify-between cursor-pointer transition-all ${
+              className={`p-3.5 sm:p-4 rounded-xl border flex flex-col justify-between cursor-pointer transition-colors ${
                 selectedPaymentMethodFilter === 'CASH'
-                  ? 'bg-emerald-50/90 dark:bg-emerald-950/30 border-emerald-500 ring-2 ring-emerald-500/50'
-                  : 'bg-slate-50/70 dark:bg-slate-800/50 border-slate-200 dark:border-slate-800 hover:border-emerald-400'
+                  ? 'bg-emerald-50/90 dark:bg-emerald-950/30 border-emerald-500'
+                  : 'bg-slate-50/60 dark:bg-slate-800/40 border-slate-200 dark:border-slate-800 hover:border-emerald-400'
               }`}
               title="Click to filter table to Cash bookings"
             >
               <div>
-                <div className="flex items-center justify-between text-slate-500 dark:text-slate-400 text-[10px] sm:text-[11px]">
-                  <span className="font-semibold uppercase tracking-wide text-emerald-700 dark:text-emerald-400 flex items-center gap-1">
-                    <span className="w-1.5 h-1.5 rounded-full bg-emerald-500" /> Cash Revenue
+                <div className="flex items-center justify-between text-slate-600 dark:text-slate-400 text-xs">
+                  <span className="font-medium text-emerald-800 dark:text-emerald-400 flex items-center gap-1.5">
+                    <span className="w-1.5 h-1.5 rounded-full bg-emerald-600" /> Cash revenue
                   </span>
-                  <Banknote className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400 flex-shrink-0" />
+                  <Banknote className="w-3.5 h-3.5 text-emerald-700 dark:text-emerald-400 flex-shrink-0" />
                 </div>
-                <div className="flex items-baseline gap-1.5 mt-1 sm:mt-1.5">
-                  <span className="text-xl sm:text-2xl lg:text-3xl font-black text-emerald-600 dark:text-emerald-400 block tracking-tight">
+                <div className="flex items-baseline gap-1.5 mt-1.5">
+                  <span className="text-xl sm:text-2xl font-bold text-emerald-700 dark:text-emerald-400 block tracking-tight">
                     ₱{analyticsCashPaidTotal.toLocaleString()}
                   </span>
-                  <span className="text-[10px] uppercase font-bold text-slate-400">Cash</span>
                 </div>
               </div>
-              <div className="mt-2 pt-2 border-t border-slate-200/60 dark:border-slate-700/60 space-y-0.5 text-[10px] text-slate-600 dark:text-slate-300">
+              <div className="mt-2.5 pt-2 border-t border-slate-200/70 dark:border-slate-700/60 space-y-0.5 text-xs text-slate-600 dark:text-slate-300">
                 <div className="flex items-center justify-between">
                   <span>Courts: ₱{analyticsCashPaidCourt.toLocaleString()}</span>
                   <span>Store: ₱{analyticsCashPaidStore.toLocaleString()}</span>
                 </div>
                 {analyticsPendingCashCourt > 0 ? (
-                  <p className="text-amber-600 dark:text-amber-400 font-semibold truncate pt-0.5">
+                  <p className="text-amber-700 dark:text-amber-400 font-medium truncate pt-0.5">
                     Uncollected: ₱{analyticsPendingCashCourt.toLocaleString()}
                   </p>
                 ) : (
-                  <p className="text-emerald-600 dark:text-emerald-400 text-[9px] pt-0.5 font-medium">
-                    ✓ All cash collected
+                  <p className="text-emerald-700 dark:text-emerald-400 pt-0.5 font-medium">
+                    All cash collected
                   </p>
                 )}
               </div>
@@ -2725,28 +2750,27 @@ export default function AdminPage() {
             {/* Card 3: GCash Revenue Card (Digital wallet collections) */}
             <div
               onClick={() => setSelectedPaymentMethodFilter((prev) => (prev === 'GCASH' ? 'ALL' : 'GCASH'))}
-              className={`p-3 sm:p-4 rounded-xl sm:rounded-2xl border shadow-sm flex flex-col justify-between cursor-pointer transition-all ${
+              className={`p-3.5 sm:p-4 rounded-xl border flex flex-col justify-between cursor-pointer transition-colors ${
                 selectedPaymentMethodFilter === 'GCASH'
-                  ? 'bg-blue-50/90 dark:bg-blue-950/30 border-blue-500 ring-2 ring-blue-500/50'
-                  : 'bg-slate-50/70 dark:bg-slate-800/50 border-slate-200 dark:border-slate-800 hover:border-blue-400'
+                  ? 'bg-blue-50/90 dark:bg-blue-950/30 border-blue-500'
+                  : 'bg-slate-50/60 dark:bg-slate-800/40 border-slate-200 dark:border-slate-800 hover:border-blue-400'
               }`}
               title="Click to filter table to GCash bookings"
             >
               <div>
-                <div className="flex items-center justify-between text-slate-500 dark:text-slate-400 text-[10px] sm:text-[11px]">
-                  <span className="font-semibold uppercase tracking-wide text-blue-700 dark:text-blue-400 flex items-center gap-1">
-                    <span className="w-1.5 h-1.5 rounded-full bg-blue-500" /> GCash Revenue
+                <div className="flex items-center justify-between text-slate-600 dark:text-slate-400 text-xs">
+                  <span className="font-medium text-blue-800 dark:text-blue-400 flex items-center gap-1.5">
+                    <span className="w-1.5 h-1.5 rounded-full bg-blue-600" /> GCash revenue
                   </span>
-                  <QrCode className="w-3.5 h-3.5 text-blue-600 dark:text-blue-400 flex-shrink-0" />
+                  <QrCode className="w-3.5 h-3.5 text-blue-700 dark:text-blue-400 flex-shrink-0" />
                 </div>
-                <div className="flex items-baseline gap-1.5 mt-1 sm:mt-1.5">
-                  <span className="text-xl sm:text-2xl lg:text-3xl font-black text-blue-600 dark:text-blue-400 block tracking-tight">
+                <div className="flex items-baseline gap-1.5 mt-1.5">
+                  <span className="text-xl sm:text-2xl font-bold text-blue-700 dark:text-blue-400 block tracking-tight">
                     ₱{analyticsGcashPaidTotal.toLocaleString()}
                   </span>
-                  <span className="text-[10px] uppercase font-bold text-slate-400">GCash</span>
                 </div>
               </div>
-              <div className="mt-2 pt-2 border-t border-slate-200/60 dark:border-slate-700/60 space-y-0.5 text-[10px] text-slate-600 dark:text-slate-300">
+              <div className="mt-2.5 pt-2 border-t border-slate-200/70 dark:border-slate-700/60 space-y-0.5 text-xs text-slate-600 dark:text-slate-300">
                 <div className="flex items-center justify-between">
                   <span>Courts: ₱{analyticsGcashPaidCourt.toLocaleString()}</span>
                   <span>Store: ₱{analyticsGcashPaidStore.toLocaleString()}</span>
@@ -2757,79 +2781,76 @@ export default function AdminPage() {
                       e.stopPropagation();
                       setActiveTab('proofs');
                     }}
-                    className="text-amber-500 hover:underline cursor-pointer font-bold text-[10px] pt-0.5 truncate"
+                    className="text-amber-700 dark:text-amber-400 hover:underline cursor-pointer font-semibold pt-0.5 truncate"
                   >
                     {pendingProofsCount} proof{pendingProofsCount === 1 ? '' : 's'} to verify →
                   </div>
                 ) : (
-                  <p className="text-blue-600 dark:text-blue-400 text-[9px] pt-0.5 font-medium">
-                    ✓ All proofs verified
+                  <p className="text-blue-700 dark:text-blue-400 pt-0.5 font-medium">
+                    All proofs verified
                   </p>
                 )}
               </div>
             </div>
 
             {/* Card 4: Court & Open Play Confirmed Revenue Card */}
-            <div className="p-3 sm:p-4 rounded-xl sm:rounded-2xl bg-slate-50/70 dark:bg-slate-800/50 border border-slate-200 dark:border-slate-800 shadow-sm flex flex-col justify-between">
+            <div className="p-3.5 sm:p-4 rounded-xl bg-slate-50/60 dark:bg-slate-800/40 border border-slate-200 dark:border-slate-800 flex flex-col justify-between">
               <div>
-                <div className="flex items-center justify-between text-slate-500 dark:text-slate-400 text-[10px] sm:text-[11px]">
-                  <span className="font-semibold uppercase tracking-wide">Court & Open Play</span>
-                  <Calendar className="w-3.5 h-3.5 text-lime-600 dark:text-lime-400 flex-shrink-0" />
+                <div className="flex items-center justify-between text-slate-600 dark:text-slate-400 text-xs">
+                  <span className="font-medium">Court & Open Play</span>
+                  <Calendar className="w-3.5 h-3.5 text-lime-700 dark:text-lime-400 flex-shrink-0" />
                 </div>
-                <div className="flex items-baseline gap-1.5 mt-1 sm:mt-1.5">
-                  <span className="text-xl sm:text-2xl lg:text-3xl font-black text-lime-600 dark:text-lime-400 block tracking-tight">
+                <div className="flex items-baseline gap-1.5 mt-1.5">
+                  <span className="text-xl sm:text-2xl font-bold text-lime-800 dark:text-lime-400 block tracking-tight">
                     ₱{analyticsCourtPaidRev.toLocaleString()}
                   </span>
-                  <span className="text-[10px] uppercase font-bold text-slate-400">Paid</span>
+                  <span className="text-xs font-medium text-slate-500 dark:text-slate-400">paid</span>
                 </div>
               </div>
 
-              <div className="mt-2 pt-2 border-t border-slate-200/60 dark:border-slate-700/60 space-y-0.5 text-[10px] sm:text-[11px]">
+              <div className="mt-2.5 pt-2 border-t border-slate-200/70 dark:border-slate-700/60 space-y-0.5 text-xs">
                 <div className="flex items-center justify-between text-slate-700 dark:text-slate-300">
-                  <span className="flex items-center gap-1 font-medium truncate">
-                    <span className="w-1.5 h-1.5 rounded-full bg-lime-500 flex-shrink-0" /> Hourly:
+                  <span className="flex items-center gap-1.5 font-medium truncate">
+                    <span className="w-1.5 h-1.5 rounded-full bg-lime-600 flex-shrink-0" /> Hourly
                   </span>
-                  <span className="font-bold whitespace-nowrap ml-1">
+                  <span className="font-semibold whitespace-nowrap ml-1">
                     ₱{standardCourtPaidRev.toLocaleString()}
                   </span>
                 </div>
                 <div className="flex items-center justify-between text-slate-700 dark:text-slate-300">
-                  <span className="flex items-center gap-1 font-medium truncate">
-                    <span className="w-1.5 h-1.5 rounded-full bg-teal-500 flex-shrink-0" /> Open Play:
+                  <span className="flex items-center gap-1.5 font-medium truncate">
+                    <span className="w-1.5 h-1.5 rounded-full bg-teal-600 flex-shrink-0" /> Open Play
                   </span>
-                  <span className="font-bold whitespace-nowrap ml-1">
+                  <span className="font-semibold whitespace-nowrap ml-1">
                     ₱{openPlayPaidRev.toLocaleString()}
                   </span>
-                </div>
-                <div className="flex items-center justify-between text-slate-400 dark:text-slate-500 text-[9px] pt-0.5 border-t border-dashed border-slate-200 dark:border-slate-700/60 mt-0.5">
-                  <span>Cash: ₱{analyticsCashPaidCourt.toLocaleString()}</span>
-                  <span>GCash: ₱{analyticsGcashPaidCourt.toLocaleString()}</span>
                 </div>
               </div>
             </div>
 
             {/* Card 5: Mini Store Sales */}
-            <div className="p-3 sm:p-4 rounded-xl sm:rounded-2xl bg-slate-50/70 dark:bg-slate-800/50 border border-slate-200 dark:border-slate-800 shadow-sm flex flex-col justify-between">
+            <div className="p-3.5 sm:p-4 rounded-xl bg-slate-50/60 dark:bg-slate-800/40 border border-slate-200 dark:border-slate-800 flex flex-col justify-between">
               <div>
-                <div className="flex items-center justify-between text-slate-500 dark:text-slate-400 text-[10px] sm:text-[11px]">
-                  <span className="font-semibold uppercase tracking-wide">Mini Store Sales</span>
-                  <ShoppingBag className="w-3.5 h-3.5 text-teal-600 dark:text-teal-400 flex-shrink-0" />
+                <div className="flex items-center justify-between text-slate-600 dark:text-slate-400 text-xs">
+                  <span className="font-medium">Mini Store sales</span>
+                  <ShoppingBag className="w-3.5 h-3.5 text-teal-700 dark:text-teal-400 flex-shrink-0" />
                 </div>
-                <span className="text-xl sm:text-2xl lg:text-3xl font-black text-teal-600 dark:text-teal-400 mt-1 sm:mt-1.5 block tracking-tight">
+                <span className="text-xl sm:text-2xl font-bold text-teal-700 dark:text-teal-400 mt-1.5 block tracking-tight">
                   ₱{analyticsStoreRev.toLocaleString()}
                 </span>
               </div>
-              <div className="mt-2 pt-2 border-t border-slate-200/60 dark:border-slate-800 space-y-0.5 text-[10px] text-slate-500 dark:text-slate-400">
+              <div className="mt-2.5 pt-2 border-t border-slate-200/70 dark:border-slate-800 space-y-0.5 text-xs text-slate-600 dark:text-slate-400">
                 <div className="flex items-center justify-between text-slate-700 dark:text-slate-300 font-medium">
                   <span>Cash: ₱{analyticsCashPaidStore.toLocaleString()}</span>
                   <span>GCash: ₱{analyticsGcashPaidStore.toLocaleString()}</span>
                 </div>
-                <p className="text-[9px] text-slate-400 pt-0.5">
-                  {analyticsOrders.length} retail orders processed
+                <p className="text-slate-500 dark:text-slate-400 pt-0.5">
+                  {analyticsOrders.length} {analyticsOrders.length === 1 ? 'order' : 'orders'}
                 </p>
               </div>
             </div>
           </div>
+          )}
 
           {/* Collapsible Visual Graphs & Breakdown Row */}
           {isAnalyticsExpanded && (
@@ -3022,28 +3043,28 @@ export default function AdminPage() {
         <div className="flex border-b border-slate-200 dark:border-slate-800 gap-1 sm:gap-2 mb-5 sm:mb-6 overflow-x-auto scrollbar-none">
           <button
             onClick={() => setActiveTab('bookings')}
-            className={`px-3 sm:px-5 py-2.5 sm:py-3 text-xs sm:text-sm font-bold flex items-center gap-1.5 sm:gap-2 border-b-2 whitespace-nowrap transition-colors cursor-pointer ${
+            className={`px-3.5 sm:px-5 py-2.5 sm:py-3 text-xs sm:text-sm font-semibold flex items-center gap-2 border-b-2 whitespace-nowrap transition-colors cursor-pointer ${
               activeTab === 'bookings'
-                ? 'border-lime-500 text-lime-600 dark:text-lime-400'
-                : 'border-transparent text-slate-500 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
+                ? 'border-lime-600 dark:border-lime-400 text-lime-800 dark:text-lime-400'
+                : 'border-transparent text-slate-600 dark:text-slate-400 hover:text-slate-950 dark:hover:text-white'
             }`}
           >
-            <Calendar className="w-3.5 h-3.5 sm:w-4 sm:h-4" />
-            <span>Bookings ({bookings.length})</span>
+            <Calendar className="w-4 h-4" />
+            <span>Bookings</span>
           </button>
 
           <button
             onClick={() => setActiveTab('proofs')}
-            className={`px-3 sm:px-5 py-2.5 sm:py-3 text-xs sm:text-sm font-bold flex items-center gap-1.5 sm:gap-2 border-b-2 whitespace-nowrap transition-colors cursor-pointer relative ${
+            className={`px-3.5 sm:px-5 py-2.5 sm:py-3 text-xs sm:text-sm font-semibold flex items-center gap-2 border-b-2 whitespace-nowrap transition-colors cursor-pointer relative ${
               activeTab === 'proofs'
-                ? 'border-lime-500 text-lime-600 dark:text-lime-400'
-                : 'border-transparent text-slate-500 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
+                ? 'border-lime-600 dark:border-lime-400 text-lime-800 dark:text-lime-400'
+                : 'border-transparent text-slate-600 dark:text-slate-400 hover:text-slate-950 dark:hover:text-white'
             }`}
           >
-            <Receipt className="w-3.5 h-3.5 sm:w-4 sm:h-4" />
+            <Receipt className="w-4 h-4" />
             <span>Payment Proofs</span>
             {pendingProofsCount > 0 && (
-              <span className="ml-1 px-1.5 py-0.2 rounded-full text-[10px] font-black bg-amber-500 text-slate-950 animate-pulse">
+              <span className="px-1.5 py-0.5 rounded-full text-[11px] font-bold bg-amber-500 text-slate-950 leading-none tabular-nums">
                 {pendingProofsCount}
               </span>
             )}
@@ -3051,43 +3072,42 @@ export default function AdminPage() {
 
           <button
             onClick={() => setActiveTab('store')}
-            className={`px-3 sm:px-5 py-2.5 sm:py-3 text-xs sm:text-sm font-bold flex items-center gap-1.5 sm:gap-2 border-b-2 whitespace-nowrap transition-colors cursor-pointer relative ${
+            className={`px-3.5 sm:px-5 py-2.5 sm:py-3 text-xs sm:text-sm font-semibold flex items-center gap-2 border-b-2 whitespace-nowrap transition-colors cursor-pointer relative ${
               activeTab === 'store'
-                ? 'border-lime-500 text-lime-600 dark:text-lime-400'
-                : 'border-transparent text-slate-500 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
+                ? 'border-lime-600 dark:border-lime-400 text-lime-800 dark:text-lime-400'
+                : 'border-transparent text-slate-600 dark:text-slate-400 hover:text-slate-950 dark:hover:text-white'
             }`}
           >
-            <ShoppingBag className="w-3.5 h-3.5 sm:w-4 sm:h-4" />
+            <ShoppingBag className="w-4 h-4" />
             <span>Store & POS</span>
             {lowStockCount > 0 && (
-              <span className="ml-1 px-1.5 py-0.2 rounded-full text-[10px] font-black bg-rose-500 text-white" title={`${lowStockCount} items low on stock`}>
+              <span className="px-1.5 py-0.5 rounded-full text-[11px] font-bold bg-rose-600 text-white leading-none tabular-nums" title={`${lowStockCount} items low on stock`}>
                 {lowStockCount}
               </span>
             )}
           </button>
 
-
           <button
             onClick={() => setActiveTab('courts')}
-            className={`px-3 sm:px-5 py-2.5 sm:py-3 text-xs sm:text-sm font-bold flex items-center gap-1.5 sm:gap-2 border-b-2 whitespace-nowrap transition-colors cursor-pointer ${
+            className={`px-3.5 sm:px-5 py-2.5 sm:py-3 text-xs sm:text-sm font-semibold flex items-center gap-2 border-b-2 whitespace-nowrap transition-colors cursor-pointer ${
               activeTab === 'courts'
-                ? 'border-lime-500 text-lime-600 dark:text-lime-400'
-                : 'border-transparent text-slate-500 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
+                ? 'border-lime-600 dark:border-lime-400 text-lime-800 dark:text-lime-400'
+                : 'border-transparent text-slate-600 dark:text-slate-400 hover:text-slate-950 dark:hover:text-white'
             }`}
           >
-            <Layers className="w-3.5 h-3.5 sm:w-4 sm:h-4" />
-            <span>Manage Courts ({courts.length})</span>
+            <Layers className="w-4 h-4" />
+            <span>Manage Courts</span>
           </button>
 
           <button
             onClick={() => setActiveTab('settings')}
-            className={`px-3 sm:px-5 py-2.5 sm:py-3 text-xs sm:text-sm font-bold flex items-center gap-1.5 sm:gap-2 border-b-2 whitespace-nowrap transition-colors cursor-pointer ${
+            className={`px-3.5 sm:px-5 py-2.5 sm:py-3 text-xs sm:text-sm font-semibold flex items-center gap-2 border-b-2 whitespace-nowrap transition-colors cursor-pointer ${
               activeTab === 'settings'
-                ? 'border-lime-500 text-lime-600 dark:text-lime-400'
-                : 'border-transparent text-slate-500 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
+                ? 'border-lime-600 dark:border-lime-400 text-lime-800 dark:text-lime-400'
+                : 'border-transparent text-slate-600 dark:text-slate-400 hover:text-slate-950 dark:hover:text-white'
             }`}
           >
-            <QrCode className="w-3.5 h-3.5 sm:w-4 sm:h-4" />
+            <QrCode className="w-4 h-4" />
             <span>GCash & Settings</span>
           </button>
         </div>
@@ -3133,7 +3153,7 @@ export default function AdminPage() {
               </button>
             </div>
 
-            {/* MORNING OPEN PLAY DAILY ROSTER CARD */}
+            {/* MORNING OPEN PLAY DAILY ROSTER CARD (Compact 1-line bar when 0 players on All/Standard view) */}
             {(() => {
               const targetDate = rosterDate || todayStr || '';
               const openPlayBookings = bookings.filter(
@@ -3142,19 +3162,52 @@ export default function AdminPage() {
               const capacity = Number(settings?.openPlayCapacity || 16);
               const spotsLeft = Math.max(0, capacity - openPlayBookings.length);
               const totalRevenue = openPlayBookings.reduce((sum, b) => sum + (b.totalAmount || 0), 0);
+              const showCompactRoster = openPlayBookings.length === 0 && bookingTypeFilter !== 'OPEN_PLAY';
+
+              if (showCompactRoster) {
+                return (
+                  <div className="px-4 py-3 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 flex flex-wrap items-center justify-between gap-3">
+                    <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs tabular-nums">
+                      <span className="font-semibold text-slate-900 dark:text-white flex items-center gap-1.5">
+                        <Users className="w-4 h-4 text-lime-700 dark:text-lime-400" />
+                        Morning Open Play Roster
+                      </span>
+                      <span className="text-slate-500 dark:text-slate-400">5:00 AM - 11:00 AM</span>
+                      <span className="text-slate-700 dark:text-slate-300 font-medium">
+                        0 / {capacity} players ({spotsLeft} spots open)
+                      </span>
+                    </div>
+                    <div className="flex items-center gap-2">
+                      <input
+                        type="date"
+                        value={targetDate}
+                        onChange={(e) => setRosterDate(e.target.value)}
+                        className="px-2.5 py-1 bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg text-xs font-medium text-slate-900 dark:text-white [color-scheme:light] dark:[color-scheme:dark]"
+                      />
+                      {todayStr && targetDate !== todayStr && (
+                        <button
+                          type="button"
+                          onClick={() => setRosterDate(todayStr)}
+                          className="px-2.5 py-1 rounded-lg bg-lime-500 hover:bg-lime-400 text-slate-950 text-xs font-semibold transition-colors cursor-pointer"
+                        >
+                          Today
+                        </button>
+                      )}
+                    </div>
+                  </div>
+                );
+              }
 
               return (
-                <div className="p-4 sm:p-5 rounded-2xl bg-gradient-to-br from-lime-500/10 via-emerald-500/5 to-teal-500/10 border-2 border-lime-500/30 dark:border-lime-500/20 shadow-md">
-                  <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-3 border-b border-lime-500/20">
+                <div className="p-4 sm:p-5 rounded-2xl bg-white dark:bg-slate-900 border border-lime-600/30 dark:border-lime-500/30 shadow-xs">
+                  <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-3 border-b border-slate-200 dark:border-slate-800">
                     <div>
-                      <div className="flex items-center gap-2">
-                        <span className="w-2.5 h-2.5 rounded-full bg-lime-500 animate-pulse" />
-                        <h3 className="text-sm sm:text-base font-black text-slate-950 dark:text-white flex items-center gap-1.5">
-                          <span>🏓 Morning Open Play Daily Roster</span>
-                        </h3>
-                      </div>
+                      <h3 className="text-sm sm:text-base font-bold text-slate-950 dark:text-white flex items-center gap-2">
+                        <Users className="w-4 h-4 text-lime-700 dark:text-lime-400" />
+                        <span>Morning Open Play Daily Roster</span>
+                      </h3>
                       <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
-                        Registered players for the 5:00 AM – 11:00 AM unlimited morning session.
+                        Registered players for the 5:00 AM - 11:00 AM unlimited morning session.
                       </p>
                     </div>
 
@@ -3164,13 +3217,13 @@ export default function AdminPage() {
                         type="date"
                         value={targetDate}
                         onChange={(e) => setRosterDate(e.target.value)}
-                        className="px-2.5 py-1.5 bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 rounded-xl text-xs font-bold text-slate-900 dark:text-white [color-scheme:light] dark:[color-scheme:dark]"
+                        className="px-2.5 py-1.5 bg-slate-50 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 rounded-xl text-xs font-semibold text-slate-900 dark:text-white [color-scheme:light] dark:[color-scheme:dark]"
                       />
                       {todayStr && targetDate !== todayStr && (
                         <button
                           type="button"
                           onClick={() => setRosterDate(todayStr)}
-                          className="px-2.5 py-1.5 rounded-xl bg-lime-500 hover:bg-lime-400 text-slate-950 text-xs font-bold transition-all cursor-pointer"
+                          className="px-2.5 py-1.5 rounded-xl bg-lime-500 hover:bg-lime-400 text-slate-950 text-xs font-semibold transition-colors cursor-pointer"
                         >
                           Today
                         </button>
@@ -3178,41 +3231,41 @@ export default function AdminPage() {
                     </div>
                   </div>
 
-                  {/* Headcount & Revenue Summary */}
-                  <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5 sm:gap-3 py-3">
-                    <div className="p-2.5 sm:p-3 rounded-xl bg-white/80 dark:bg-slate-900/80 border border-slate-200/80 dark:border-slate-800">
-                      <span className="text-[10px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400 block">
-                        Registered Players
+                  {/* Headcount & Revenue Summary (Flat divided strip) */}
+                  <div className="grid grid-cols-2 sm:grid-cols-4 divide-y sm:divide-y-0 sm:divide-x divide-slate-200 dark:divide-slate-800 py-3 tabular-nums">
+                    <div className="px-3 py-1">
+                      <span className="text-xs font-medium text-slate-500 dark:text-slate-400 block">
+                        Registered players
                       </span>
-                      <span className="text-base sm:text-lg font-black text-slate-900 dark:text-white">
+                      <span className="text-base sm:text-lg font-bold text-slate-950 dark:text-white">
                         {openPlayBookings.length} / {capacity}
                       </span>
                     </div>
 
-                    <div className="p-2.5 sm:p-3 rounded-xl bg-white/80 dark:bg-slate-900/80 border border-slate-200/80 dark:border-slate-800">
-                      <span className="text-[10px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400 block">
-                        Remaining Spots
+                    <div className="px-3 py-1">
+                      <span className="text-xs font-medium text-slate-500 dark:text-slate-400 block">
+                        Remaining spots
                       </span>
-                      <span className={`text-base sm:text-lg font-black ${spotsLeft === 0 ? 'text-rose-500' : 'text-emerald-600 dark:text-emerald-400'}`}>
-                        {spotsLeft === 0 ? 'Sold Out' : `${spotsLeft} spots`}
+                      <span className={`text-base sm:text-lg font-bold ${spotsLeft === 0 ? 'text-rose-600 dark:text-rose-400' : 'text-emerald-700 dark:text-emerald-400'}`}>
+                        {spotsLeft === 0 ? 'Sold out' : `${spotsLeft} spots`}
                       </span>
                     </div>
 
-                    <div className="p-2.5 sm:p-3 rounded-xl bg-white/80 dark:bg-slate-900/80 border border-slate-200/80 dark:border-slate-800">
-                      <span className="text-[10px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400 block">
-                        Session Revenue
+                    <div className="px-3 py-1">
+                      <span className="text-xs font-medium text-slate-500 dark:text-slate-400 block">
+                        Session revenue
                       </span>
-                      <span className="text-base sm:text-lg font-black text-lime-600 dark:text-lime-400">
+                      <span className="text-base sm:text-lg font-bold text-slate-950 dark:text-white">
                         ₱{totalRevenue.toLocaleString()}
                       </span>
                     </div>
 
-                    <div className="p-2.5 sm:p-3 rounded-xl bg-white/80 dark:bg-slate-900/80 border border-slate-200/80 dark:border-slate-800">
-                      <span className="text-[10px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400 block">
-                        Session Hours
+                    <div className="px-3 py-1">
+                      <span className="text-xs font-medium text-slate-500 dark:text-slate-400 block">
+                        Session hours
                       </span>
-                      <span className="text-xs font-bold text-slate-700 dark:text-slate-300 mt-1 block">
-                        5:00 AM – 11:00 AM
+                      <span className="text-sm font-semibold text-slate-800 dark:text-slate-200 mt-0.5 block">
+                        5:00 AM - 11:00 AM
                       </span>
                     </div>
                   </div>
@@ -3420,22 +3473,22 @@ export default function AdminPage() {
             <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl sm:rounded-2xl overflow-hidden shadow-sm flex flex-col">
               <div className="overflow-x-auto overflow-y-auto max-h-[440px] sm:max-h-[520px] custom-scrollbar">
                 <table className="w-full text-left text-xs min-w-[700px]">
-                  <thead className="sticky top-0 z-10 bg-slate-50/95 dark:bg-slate-800/95 backdrop-blur-sm border-b border-slate-200 dark:border-slate-800 text-slate-500 dark:text-slate-400 uppercase font-bold tracking-wider">
+                  <thead className="sticky top-0 z-10 bg-slate-50/95 dark:bg-slate-800/95 backdrop-blur-sm border-b border-slate-200 dark:border-slate-800 text-slate-600 dark:text-slate-400 font-semibold text-xs">
                     <tr>
-                      <th className="py-3 px-3.5">Booking Code</th>
-                      <th className="py-3 px-3.5">Player Details</th>
+                      <th className="py-3 px-3.5">Code</th>
+                      <th className="py-3 px-3.5">Player</th>
                       <th className="py-3 px-3.5">Court</th>
                       <th className="py-3 px-3.5">Date & Time</th>
-                      <th className="py-3 px-3.5">Amount</th>
+                      <th className="py-3 px-3.5 text-right">Amount</th>
                       <th className="py-3 px-3.5">Payment</th>
                       <th className="py-3 px-3.5">Status</th>
                       <th className="py-3 px-3.5 text-right">Actions</th>
                     </tr>
                   </thead>
-                  <tbody className="divide-y divide-slate-200 dark:divide-slate-800">
+                  <tbody className="divide-y divide-slate-200 dark:divide-slate-800 tabular-nums">
                     {prioritizedBookings.length === 0 ? (
                       <tr>
-                        <td colSpan={8} className="py-8 text-center text-slate-400 dark:text-slate-500">
+                        <td colSpan={8} className="py-8 text-center text-slate-500 dark:text-slate-400">
                           No bookings found matching current filters.
                         </td>
                       </tr>
@@ -3447,16 +3500,16 @@ export default function AdminPage() {
                           key={b.id}
                           className={`transition-colors ${
                             isActionRequired
-                              ? 'bg-amber-500/[0.04] dark:bg-amber-500/[0.08] hover:bg-amber-500/[0.08] dark:hover:bg-amber-500/[0.12] border-l-4 border-l-amber-500'
+                              ? 'bg-amber-500/[0.03] dark:bg-amber-500/[0.07] hover:bg-amber-500/[0.06] dark:hover:bg-amber-500/[0.11] border-l-3 border-l-amber-500'
                               : 'hover:bg-slate-50 dark:hover:bg-slate-800/50'
                           }`}
                         >
                           {/* Code */}
-                          <td className="py-3 px-3.5 font-mono font-bold whitespace-nowrap">
+                          <td className="py-3 px-3.5 font-semibold whitespace-nowrap">
                             <div className="flex items-center gap-1.5">
-                              <span className="text-lime-600 dark:text-lime-400">{b.bookingCode}</span>
+                              <span className="text-slate-900 dark:text-white">{b.bookingCode}</span>
                               {isActionRequired && (
-                                <span className="px-1.5 py-0.5 rounded text-[9px] font-black uppercase tracking-wider bg-amber-500/20 text-amber-700 dark:text-amber-300 border border-amber-500/30">
+                                <span className="px-1.5 py-0.5 rounded text-[10px] font-semibold bg-amber-500/15 text-amber-800 dark:text-amber-300">
                                   {b.paymentStatus === 'VERIFICATION_PENDING'
                                     ? 'Proof'
                                     : b.paymentStatus === 'UNPAID'
@@ -3469,10 +3522,10 @@ export default function AdminPage() {
 
                           {/* Player */}
                           <td className="py-3 px-3.5">
-                            <span className="font-bold text-slate-900 dark:text-white block">{b.clientName}</span>
-                            <span className="text-slate-500 dark:text-slate-400 block text-[11px]">{b.clientPhone}</span>
+                            <span className="font-semibold text-slate-900 dark:text-white block">{b.clientName}</span>
+                            <span className="text-slate-500 dark:text-slate-400 block text-xs">{b.clientPhone}</span>
                             {b.clientEmail && (
-                              <span className="text-slate-400 dark:text-slate-500 block text-[10px]">{b.clientEmail}</span>
+                              <span className="text-slate-400 dark:text-slate-500 block text-[11px]">{b.clientEmail}</span>
                             )}
                           </td>
 
@@ -3480,10 +3533,10 @@ export default function AdminPage() {
                           <td className="py-3 px-3.5 whitespace-nowrap">
                             {b.bookingType === 'OPEN_PLAY' ? (
                               <div>
-                                <span className="px-2 py-0.5 rounded-full text-[10px] font-black uppercase tracking-wider bg-lime-500/20 text-lime-800 dark:text-lime-300 border border-lime-500/30">
+                                <span className="font-semibold text-lime-800 dark:text-lime-400 block">
                                   Open Play Pass
                                 </span>
-                                <span className="text-[11px] text-slate-500 dark:text-slate-400 block mt-0.5">
+                                <span className="text-xs text-slate-500 dark:text-slate-400 block">
                                   All Courts
                                 </span>
                               </div>
@@ -3503,26 +3556,24 @@ export default function AdminPage() {
                                 year: 'numeric'
                               })}
                             </span>
-                            <span className="text-slate-500 dark:text-slate-400 block text-[11px]">
-                              {formatTime(b.startTime)} – {formatTime(b.endTime)}
+                            <span className="text-slate-500 dark:text-slate-400 block text-xs">
+                              {formatTime(b.startTime)} - {formatTime(b.endTime)}
                               {b.bookingType === 'OPEN_PLAY' && (
-                                <span className="ml-1 text-lime-600 dark:text-lime-400 font-bold">(Unlimited)</span>
+                                <span className="ml-1 text-lime-700 dark:text-lime-400 font-semibold">(Unlimited)</span>
                               )}
                             </span>
                           </td>
 
                           {/* Amount */}
-                          <td className="py-3 px-3.5 font-black text-lime-600 dark:text-lime-400 whitespace-nowrap">
+                          <td className="py-3 px-3.5 text-right font-bold text-slate-950 dark:text-white whitespace-nowrap">
                             ₱{b.totalAmount.toLocaleString()}
                           </td>
 
                           {/* Payment */}
                           <td className="py-3 px-3.5 whitespace-nowrap">
                             <div className="flex items-center gap-1.5">
-                              <span className={`inline-block px-2 py-0.5 rounded text-[10px] font-bold uppercase ${
-                                b.paymentMethod === 'GCASH' ? 'bg-blue-500/15 text-blue-700 dark:text-blue-400 border border-blue-500/30' : 'bg-emerald-500/15 text-emerald-700 dark:text-emerald-400 border border-emerald-500/30'
-                              }`}>
-                                {b.paymentMethod}
+                              <span className="font-medium text-slate-700 dark:text-slate-300">
+                                {b.paymentMethod === 'GCASH' ? 'GCash' : 'Cash'}
                               </span>
                               <button
                                 type="button"
@@ -3534,7 +3585,7 @@ export default function AdminPage() {
                               </button>
                             </div>
                             {b.gcashReference && (
-                              <span className="block font-mono text-[10px] text-slate-500 dark:text-slate-400 mt-0.5">
+                              <span className="block text-[11px] text-slate-500 dark:text-slate-400 mt-0.5">
                                 Ref: {b.gcashReference}
                               </span>
                             )}
@@ -3544,7 +3595,7 @@ export default function AdminPage() {
                                   setViewReceiptError(false);
                                   setViewReceiptUrl(b.receiptUrl || null);
                                 }}
-                                className="mt-1 flex items-center gap-1 text-[10px] text-blue-600 dark:text-blue-400 hover:underline font-semibold cursor-pointer"
+                                className="mt-1 flex items-center gap-1 text-xs text-blue-700 dark:text-blue-400 hover:underline font-medium cursor-pointer"
                               >
                                 <Eye className="w-3 h-3" /> View Proof
                               </button>
@@ -3553,17 +3604,21 @@ export default function AdminPage() {
 
                           {/* Status */}
                           <td className="py-3 px-3.5 whitespace-nowrap">
-                            <span className={`inline-block px-2 py-0.5 rounded-full text-[10px] font-bold uppercase ${
+                            <span className={`block font-semibold ${
                               b.bookingStatus === 'CONFIRMED'
-                                ? 'bg-emerald-500/15 text-emerald-700 dark:text-emerald-400 border border-emerald-500/30'
+                                ? 'text-slate-800 dark:text-slate-200'
                                 : b.bookingStatus === 'CANCELLED'
-                                ? 'bg-rose-500/15 text-rose-700 dark:text-rose-400 border border-rose-500/30'
-                                : 'bg-amber-500/15 text-amber-700 dark:text-amber-400 border border-amber-500/30'
+                                ? 'text-rose-700 dark:text-rose-400'
+                                : 'text-amber-700 dark:text-amber-400'
                             }`}>
-                              {b.bookingStatus}
+                              {b.bookingStatus === 'CONFIRMED' ? 'Confirmed' : b.bookingStatus === 'CANCELLED' ? 'Cancelled' : 'Pending'}
                             </span>
-                            <span className="block text-[10px] text-slate-500 mt-0.5">
-                              {b.paymentStatus === 'PAID' ? 'Paid' : b.paymentStatus === 'VERIFICATION_PENDING' ? 'Pending Verif.' : 'Unpaid'}
+                            <span className={`block text-xs mt-0.5 font-medium ${
+                              b.paymentStatus === 'PAID'
+                                ? 'text-emerald-700 dark:text-emerald-400'
+                                : 'text-amber-700 dark:text-amber-400'
+                            }`}>
+                              {b.paymentStatus === 'PAID' ? 'Paid' : b.paymentStatus === 'VERIFICATION_PENDING' ? 'Pending verification' : 'Unpaid'}
                             </span>
                           </td>
 
@@ -3573,7 +3628,7 @@ export default function AdminPage() {
                               {b.bookingStatus !== 'CONFIRMED' && (
                                 <button
                                   onClick={() => updateBookingStatus(b.id, { bookingStatus: 'CONFIRMED' })}
-                                  className="px-2 py-1 rounded bg-emerald-500/15 text-emerald-700 dark:text-emerald-400 hover:bg-emerald-500 hover:text-slate-950 text-[10px] font-bold transition-colors cursor-pointer"
+                                  className="px-2.5 py-1.5 rounded-lg bg-emerald-600/15 text-emerald-800 dark:text-emerald-300 hover:bg-emerald-600 hover:text-white text-xs font-semibold transition-colors cursor-pointer"
                                   title="Confirm Reservation"
                                 >
                                   Confirm
@@ -3583,7 +3638,7 @@ export default function AdminPage() {
                               {b.paymentStatus !== 'PAID' && (
                                 <button
                                   onClick={() => updateBookingStatus(b.id, { paymentStatus: 'PAID' })}
-                                  className="px-2 py-1 rounded bg-lime-500/15 text-lime-700 dark:text-lime-400 hover:bg-lime-500 hover:text-slate-950 text-[10px] font-bold transition-colors cursor-pointer"
+                                  className="px-2.5 py-1.5 rounded-lg bg-lime-500 hover:bg-lime-400 text-slate-950 text-xs font-semibold transition-colors cursor-pointer"
                                   title="Mark Payment as Received"
                                 >
                                   Mark Paid
@@ -3597,7 +3652,7 @@ export default function AdminPage() {
                                   setVoidBookingError('');
                                   setShowVoidBookingPin(false);
                                 }}
-                                className="p-1 rounded text-rose-600 dark:text-rose-400 hover:bg-rose-500/20 hover:text-rose-700 dark:hover:text-rose-300 transition-colors cursor-pointer"
+                                className="p-1.5 rounded-lg text-slate-500 dark:text-slate-400 hover:bg-rose-500/15 hover:text-rose-700 dark:hover:text-rose-400 transition-colors cursor-pointer"
                                 title="Void Booking (Requires Owner Password)"
                               >
                                 <Trash2 className="w-3.5 h-3.5" />
@@ -3667,12 +3722,12 @@ export default function AdminPage() {
               </div>
 
               {/* Status Filter Tabs */}
-              <div className="flex items-center gap-1.5 p-1 bg-slate-100 dark:bg-slate-800 rounded-xl self-start md:self-auto overflow-x-auto">
+              <div className="flex items-center gap-1 p-1 bg-slate-100 dark:bg-slate-800 rounded-xl self-start md:self-auto overflow-x-auto flex-shrink-0">
                 <button
                   onClick={() => setProofFilter('PENDING')}
-                  className={`px-3 py-1.5 rounded-lg text-xs font-bold transition-all cursor-pointer flex items-center gap-1.5 ${
+                  className={`px-3 py-1.5 rounded-lg text-xs font-semibold whitespace-nowrap transition-colors cursor-pointer flex items-center gap-1.5 ${
                     proofFilter === 'PENDING'
-                      ? 'bg-white dark:bg-slate-900 text-amber-600 dark:text-amber-400 shadow-sm'
+                      ? 'bg-white dark:bg-slate-900 text-amber-700 dark:text-amber-400 shadow-xs'
                       : 'text-slate-600 dark:text-slate-400 hover:text-slate-950 dark:hover:text-white'
                   }`}
                 >
@@ -3682,33 +3737,33 @@ export default function AdminPage() {
 
                 <button
                   onClick={() => setProofFilter('PAID')}
-                  className={`px-3 py-1.5 rounded-lg text-xs font-bold transition-all cursor-pointer flex items-center gap-1.5 ${
+                  className={`px-3 py-1.5 rounded-lg text-xs font-semibold whitespace-nowrap transition-colors cursor-pointer flex items-center gap-1.5 ${
                     proofFilter === 'PAID'
-                      ? 'bg-white dark:bg-slate-900 text-emerald-600 dark:text-emerald-400 shadow-sm'
+                      ? 'bg-white dark:bg-slate-900 text-emerald-700 dark:text-emerald-400 shadow-xs'
                       : 'text-slate-600 dark:text-slate-400 hover:text-slate-950 dark:hover:text-white'
                   }`}
                 >
                   <CheckCircle className="w-3.5 h-3.5" />
-                  <span>Verified & Paid</span>
+                  <span>Verified</span>
                 </button>
 
                 <button
                   onClick={() => setProofFilter('CANCELLED')}
-                  className={`px-3 py-1.5 rounded-lg text-xs font-bold transition-all cursor-pointer flex items-center gap-1.5 ${
+                  className={`px-3 py-1.5 rounded-lg text-xs font-semibold whitespace-nowrap transition-colors cursor-pointer flex items-center gap-1.5 ${
                     proofFilter === 'CANCELLED'
-                      ? 'bg-white dark:bg-slate-900 text-rose-600 dark:text-rose-400 shadow-sm'
+                      ? 'bg-white dark:bg-slate-900 text-rose-700 dark:text-rose-400 shadow-xs'
                       : 'text-slate-600 dark:text-slate-400 hover:text-slate-950 dark:hover:text-white'
                   }`}
                 >
                   <XCircle className="w-3.5 h-3.5" />
-                  <span>Rejected / Cancelled</span>
+                  <span>Rejected</span>
                 </button>
 
                 <button
                   onClick={() => setProofFilter('ALL')}
-                  className={`px-3 py-1.5 rounded-lg text-xs font-bold transition-all cursor-pointer ${
+                  className={`px-3 py-1.5 rounded-lg text-xs font-semibold whitespace-nowrap transition-colors cursor-pointer ${
                     proofFilter === 'ALL'
-                      ? 'bg-white dark:bg-slate-900 text-slate-950 dark:text-white shadow-sm'
+                      ? 'bg-white dark:bg-slate-900 text-slate-950 dark:text-white shadow-xs'
                       : 'text-slate-600 dark:text-slate-400 hover:text-slate-950 dark:hover:text-white'
                   }`}
                 >
@@ -3717,21 +3772,21 @@ export default function AdminPage() {
               </div>
             </div>
 
-            {/* Proofs Grid / List */}
+            {/* Proofs Grid / List (Wide horizontal split cards for readable receipts) */}
             {filteredProofs.length === 0 ? (
-              <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-12 text-center shadow-sm">
+              <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-12 text-center shadow-xs">
                 <Receipt className="w-12 h-12 mx-auto text-slate-300 dark:text-slate-700 mb-3" />
                 <h4 className="text-base font-bold text-slate-900 dark:text-white">
                   No payment proofs in this queue
                 </h4>
                 <p className="text-xs text-slate-500 dark:text-slate-400 mt-1 max-w-sm mx-auto">
                   {proofFilter === 'PENDING'
-                    ? 'Great news! All submitted GCash payments have been reviewed and verified.'
+                    ? 'All submitted GCash payments have been reviewed and verified.'
                     : 'No receipts match the selected filter category.'}
                 </p>
               </div>
             ) : (
-              <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4 sm:gap-6">
+              <div className={`grid gap-4 sm:gap-5 ${filteredProofs.length === 1 ? 'grid-cols-1 max-w-3xl' : 'grid-cols-1 xl:grid-cols-2'}`}>
                 {filteredProofs.map((booking) => {
                   const isPending = booking.paymentStatus === 'VERIFICATION_PENDING' || (booking.paymentStatus !== 'PAID' && booking.bookingStatus !== 'CANCELLED');
                   const isPaid = booking.paymentStatus === 'PAID';
@@ -3740,146 +3795,149 @@ export default function AdminPage() {
                   return (
                     <div
                       key={booking.id}
-                      className={`bg-white dark:bg-slate-900 border rounded-2xl overflow-hidden shadow-sm flex flex-col justify-between transition-all hover:shadow-md ${
+                      className={`bg-white dark:bg-slate-900 border rounded-2xl overflow-hidden shadow-xs flex flex-col sm:flex-row transition-colors ${
                         isPending
-                          ? 'border-amber-400/60 dark:border-amber-500/40 ring-1 ring-amber-400/20'
+                          ? 'border-amber-400/70 dark:border-amber-500/40'
                           : isPaid
                           ? 'border-emerald-300 dark:border-emerald-800/60'
-                          : 'border-slate-200 dark:border-slate-800 opacity-80'
+                          : 'border-slate-200 dark:border-slate-800 opacity-85'
                       }`}
                     >
-                      {/* Card Header */}
-                      <div className="p-4 sm:p-5 border-b border-slate-100 dark:border-slate-800 flex items-start justify-between gap-3">
-                        <div>
-                          <div className="flex items-center gap-2">
-                            <span className="font-mono text-xs font-black px-2 py-0.5 rounded bg-slate-100 dark:bg-slate-800 text-slate-900 dark:text-white border border-slate-200 dark:border-slate-700">
-                              {booking.bookingCode}
-                            </span>
-                            <span className={`text-[10px] font-black uppercase px-2 py-0.5 rounded-full ${
-                              isPaid
-                                ? 'bg-emerald-500/15 text-emerald-700 dark:text-emerald-400 border border-emerald-500/30'
-                                : isCancelled
-                                ? 'bg-rose-500/15 text-rose-700 dark:text-rose-400 border border-rose-500/30'
-                                : 'bg-amber-500/15 text-amber-700 dark:text-amber-400 border border-amber-500/30 animate-pulse'
-                            }`}>
-                              {isPaid ? 'Verified Paid' : isCancelled ? 'Rejected' : 'Action Needed'}
-                            </span>
-                          </div>
-                          <h4 className="text-sm font-bold text-slate-950 dark:text-white mt-2">
-                            {booking.clientName}
-                          </h4>
-                          <p className="text-xs text-slate-500 dark:text-slate-400">
-                            {booking.clientPhone}
-                          </p>
-                        </div>
-
-                        <div className="text-right flex-shrink-0">
-                          <span className="text-xs text-slate-500 dark:text-slate-400 block font-medium">Total Due</span>
-                          <span className="text-base sm:text-lg font-black text-lime-600 dark:text-lime-400">
-                            ₱{booking.totalAmount.toLocaleString()}
-                          </span>
-                        </div>
-                      </div>
-
-                      {/* Card Content & Receipt Preview */}
-                      <div className="p-4 sm:p-5 flex-1 flex flex-col gap-3.5">
-                        {/* Court & Schedule Details */}
-                        <div className="p-3 rounded-xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200/70 dark:border-slate-800 text-xs space-y-1.5">
-                          <div className="flex justify-between items-center text-slate-600 dark:text-slate-400">
-                            <span>Court:</span>
-                            <span className="font-bold text-slate-900 dark:text-white">{booking.courtName || 'Court'}</span>
-                          </div>
-                          <div className="flex justify-between items-center text-slate-600 dark:text-slate-400">
-                            <span>Schedule:</span>
-                            <span className="font-semibold text-slate-900 dark:text-white">
-                              {booking.bookingDate} ({formatTime(booking.startTime)} - {formatTime(booking.endTime)})
-                            </span>
-                          </div>
-                          {booking.gcashReference && (
-                            <div className="flex justify-between items-center pt-1 border-t border-slate-200 dark:border-slate-700/60">
-                              <span className="text-slate-500">Ref #:</span>
-                              <span className="font-mono font-bold text-blue-600 dark:text-blue-400">
-                                {booking.gcashReference}
-                              </span>
-                            </div>
-                          )}
-                        </div>
-
-                        {/* Receipt Thumbnail */}
+                      {/* Left: Readable Receipt Preview */}
+                      <div className="sm:w-52 md:w-60 flex-shrink-0 bg-slate-950 flex items-center justify-center relative group border-b sm:border-b-0 sm:border-r border-slate-200 dark:border-slate-800">
                         {booking.receiptUrl && !failedReceipts[booking.id] ? (
                           <div
                             onClick={() => openVerificationModal(booking)}
-                            className="relative group rounded-xl overflow-hidden border border-slate-200 dark:border-slate-700 bg-black h-40 cursor-pointer flex items-center justify-center"
+                            className="relative w-full h-56 sm:h-full min-h-[220px] cursor-pointer flex items-center justify-center overflow-hidden"
                           >
                             {/* eslint-disable-next-line @next/next/no-img-element */}
                             <img
                               src={booking.receiptUrl}
                               alt={`Receipt proof for ${booking.bookingCode}`}
                               onError={() => setFailedReceipts((prev) => ({ ...prev, [booking.id]: true }))}
-                              className="h-full w-full object-contain group-hover:scale-105 transition-transform duration-200"
+                              className="h-full w-full object-contain"
                             />
-                            <div className="absolute inset-0 bg-slate-950/40 group-hover:bg-slate-950/20 transition-colors flex items-center justify-center">
-                              <span className="px-3 py-1.5 rounded-xl bg-slate-900/90 text-white text-xs font-bold flex items-center gap-1.5 shadow-lg backdrop-blur-sm">
+                            <div className="absolute inset-0 bg-slate-950/0 group-hover:bg-slate-950/35 transition-colors flex items-end justify-center pb-3">
+                              <span className="px-3 py-1.5 rounded-lg bg-slate-900/90 text-white text-xs font-semibold flex items-center gap-1.5 shadow-md opacity-90 group-hover:opacity-100">
                                 <ZoomIn className="w-3.5 h-3.5" />
-                                Inspect Proof
+                                Inspect full image
                               </span>
                             </div>
                           </div>
                         ) : (
                           <div
                             onClick={() => openVerificationModal(booking)}
-                            className="rounded-xl border border-dashed border-amber-300 dark:border-amber-800/80 bg-amber-50/50 dark:bg-amber-950/20 p-4 text-center cursor-pointer hover:border-amber-400 transition-colors"
+                            className="w-full h-full min-h-[180px] bg-amber-50/70 dark:bg-amber-950/20 p-5 text-center cursor-pointer flex flex-col items-center justify-center"
                           >
-                            <AlertCircle className="w-6 h-6 mx-auto text-amber-500 mb-1" />
-                            <p className="text-xs font-bold text-amber-800 dark:text-amber-300">
+                            <AlertCircle className="w-6 h-6 text-amber-600 dark:text-amber-400 mb-1.5" />
+                            <p className="text-xs font-bold text-amber-900 dark:text-amber-300">
                               {failedReceipts[booking.id] ? 'Proof File Unavailable' : 'No Receipt Uploaded'}
                             </p>
-                            <p className="text-[11px] text-amber-600 dark:text-amber-400 mt-0.5">
+                            <p className="text-xs text-amber-700 dark:text-amber-400 mt-1">
                               {failedReceipts[booking.id]
-                                ? 'Screenshot cleared during previous restart. Click to review or attach.'
+                                ? 'Click to review or attach.'
                                 : booking.gcashReference
-                                ? `Customer submitted Ref: ${booking.gcashReference}`
-                                : 'Customer chose GCash without screenshot'}
+                                ? `Ref: ${booking.gcashReference}`
+                                : 'Submitted without screenshot'}
                             </p>
-                          </div>
-                        )}
-
-                        {booking.notes && (
-                          <div className="text-[11px] text-slate-600 dark:text-slate-400 bg-slate-100 dark:bg-slate-800 p-2.5 rounded-xl">
-                            <span className="font-bold block text-slate-800 dark:text-slate-300 mb-0.5">Admin Note:</span>
-                            {booking.notes}
                           </div>
                         )}
                       </div>
 
-                      {/* Card Footer Actions */}
-                      <div className="p-4 sm:p-5 pt-0 flex gap-2">
-                        {isPending ? (
-                          <>
+                      {/* Right: Booking Details & Actions */}
+                      <div className="flex-1 p-4 sm:p-5 flex flex-col justify-between gap-4">
+                        <div className="space-y-3">
+                          <div className="flex items-start justify-between gap-3">
+                            <div>
+                              <div className="flex items-center gap-2">
+                                <span className="text-xs font-bold px-2 py-0.5 rounded bg-slate-100 dark:bg-slate-800 text-slate-900 dark:text-white border border-slate-200 dark:border-slate-700 tabular-nums">
+                                  {booking.bookingCode}
+                                </span>
+                                <span className={`text-xs font-semibold ${
+                                  isPaid
+                                    ? 'text-emerald-700 dark:text-emerald-400'
+                                    : isCancelled
+                                    ? 'text-rose-700 dark:text-rose-400'
+                                    : 'text-amber-700 dark:text-amber-400'
+                                }`}>
+                                  {isPaid ? 'Verified paid' : isCancelled ? 'Rejected' : 'Action needed'}
+                                </span>
+                              </div>
+                              <h4 className="text-sm sm:text-base font-bold text-slate-950 dark:text-white mt-2">
+                                {booking.clientName}
+                              </h4>
+                              <p className="text-xs text-slate-600 dark:text-slate-400 tabular-nums">
+                                {booking.clientPhone}
+                              </p>
+                            </div>
+
+                            <div className="text-right flex-shrink-0 tabular-nums">
+                              <span className="text-xs text-slate-500 dark:text-slate-400 block font-medium">Total due</span>
+                              <span className="text-lg sm:text-xl font-bold text-slate-950 dark:text-white">
+                                ₱{booking.totalAmount.toLocaleString()}
+                              </span>
+                            </div>
+                          </div>
+
+                          <div className="pt-3 border-t border-slate-100 dark:border-slate-800 text-xs space-y-1.5 tabular-nums">
+                            <div className="flex justify-between items-center text-slate-600 dark:text-slate-400">
+                              <span>Court</span>
+                              <span className="font-semibold text-slate-900 dark:text-white">{booking.courtName || 'Court'}</span>
+                            </div>
+                            <div className="flex justify-between items-center text-slate-600 dark:text-slate-400">
+                              <span>Schedule</span>
+                              <span className="font-semibold text-slate-900 dark:text-white">
+                                {booking.bookingDate} ({formatTime(booking.startTime)} - {formatTime(booking.endTime)})
+                              </span>
+                            </div>
+                            {booking.gcashReference && (
+                              <div className="flex justify-between items-center pt-1.5 border-t border-slate-100 dark:border-slate-800">
+                                <span className="text-slate-500">GCash Ref #</span>
+                                <span className="font-semibold text-blue-700 dark:text-blue-400">
+                                  {booking.gcashReference}
+                                </span>
+                              </div>
+                            )}
+                          </div>
+
+                          {booking.notes && (
+                            <div className="text-xs text-slate-600 dark:text-slate-400 bg-slate-50 dark:bg-slate-800/70 p-2.5 rounded-lg border border-slate-200/70 dark:border-slate-700/60">
+                              <span className="font-semibold text-slate-800 dark:text-slate-200">Note: </span>
+                              {booking.notes}
+                            </div>
+                          )}
+                        </div>
+
+                        {/* Actions */}
+                        <div className="flex gap-2 pt-2 border-t border-slate-100 dark:border-slate-800">
+                          {isPending ? (
+                            <>
+                              <button
+                                onClick={() => openVerificationModal(booking)}
+                                className="flex-1 py-2.5 rounded-xl bg-lime-500 hover:bg-lime-400 text-slate-950 font-bold text-xs flex items-center justify-center gap-1.5 transition-colors cursor-pointer"
+                              >
+                                <CheckCircle className="w-4 h-4" />
+                                <span>Verify & Review</span>
+                              </button>
+                              <button
+                                onClick={() => handleRejectProof(booking)}
+                                className="px-3 py-2.5 rounded-xl bg-rose-50 hover:bg-rose-100 dark:bg-rose-950/30 dark:hover:bg-rose-950/50 text-rose-700 dark:text-rose-400 border border-rose-200 dark:border-rose-900/40 text-xs font-semibold flex items-center gap-1 transition-colors cursor-pointer"
+                                title="Reject & Release Slot"
+                              >
+                                <XCircle className="w-4 h-4" />
+                                <span>Reject</span>
+                              </button>
+                            </>
+                          ) : (
                             <button
                               onClick={() => openVerificationModal(booking)}
-                              className="flex-1 py-2.5 rounded-xl bg-lime-500 hover:bg-lime-400 text-slate-950 font-black text-xs flex items-center justify-center gap-1.5 shadow-md shadow-lime-500/20 transition-all cursor-pointer"
+                              className="w-full py-2 rounded-xl bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-300 font-semibold text-xs flex items-center justify-center gap-1.5 transition-colors cursor-pointer border border-slate-200 dark:border-slate-700"
                             >
-                              <CheckCircle className="w-4 h-4 stroke-[2.5]" />
-                              <span>Verify & Review</span>
+                              <Eye className="w-3.5 h-3.5" />
+                              <span>View Full Details</span>
                             </button>
-                            <button
-                              onClick={() => handleRejectProof(booking)}
-                              className="p-2.5 rounded-xl bg-rose-50 hover:bg-rose-100 dark:bg-rose-950/30 dark:hover:bg-rose-950/50 text-rose-600 dark:text-rose-400 border border-rose-200 dark:border-rose-900/40 transition-colors cursor-pointer"
-                              title="Reject & Release Slot"
-                            >
-                              <XCircle className="w-4 h-4" />
-                            </button>
-                          </>
-                        ) : (
-                          <button
-                            onClick={() => openVerificationModal(booking)}
-                            className="w-full py-2 rounded-xl bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-300 font-bold text-xs flex items-center justify-center gap-1.5 transition-colors cursor-pointer border border-slate-200 dark:border-slate-700"
-                          >
-                            <Eye className="w-3.5 h-3.5" />
-                            <span>View Full Details</span>
-                          </button>
-                        )}
+                          )}
+                        </div>
                       </div>
                     </div>
                   );
@@ -3991,7 +4049,7 @@ export default function AdminPage() {
                   </div>
 
                   {/* Product Cards Grid */}
-                  <div className="grid grid-cols-2 sm:grid-cols-3 xl:grid-cols-4 gap-3 sm:gap-4">
+                  <div className="grid grid-cols-2 sm:grid-cols-3 xl:grid-cols-4 gap-2.5 sm:gap-3 tabular-nums">
                     {products
                       .filter((p) => p.isActive === 1)
                       .filter((p) => posCategoryFilter === 'ALL' || p.category === posCategoryFilter)
@@ -3999,51 +4057,66 @@ export default function AdminPage() {
                       .map((product) => {
                         const inCart = cart.find((it) => it.product.id === product.id);
                         const isOutOfStock = product.stock <= 0;
+                        const categoryAccent =
+                          product.category === 'DRINKS'
+                            ? 'border-l-sky-500'
+                            : product.category === 'SNACKS'
+                            ? 'border-l-amber-500'
+                            : product.category === 'RENTALS'
+                            ? 'border-l-violet-500'
+                            : 'border-l-emerald-500';
 
                         return (
                           <div
                             key={product.id}
                             onClick={() => !isOutOfStock && addToCart(product)}
-                            className={`p-3.5 sm:p-4 rounded-2xl bg-white dark:bg-slate-900 border transition-all cursor-pointer flex flex-col justify-between shadow-sm relative group ${
+                            className={`p-3 sm:p-3.5 rounded-xl bg-white dark:bg-slate-900 border border-l-[3px] ${categoryAccent} transition-colors cursor-pointer flex flex-col justify-between relative group ${
                               isOutOfStock
                                 ? 'opacity-50 cursor-not-allowed border-slate-200 dark:border-slate-800'
                                 : inCart
-                                ? 'border-lime-500 ring-2 ring-lime-500/20 hover:shadow-md'
-                                : 'border-slate-200 dark:border-slate-800 hover:border-lime-500/50 hover:shadow-md'
+                                ? 'border-lime-600 dark:border-lime-500 ring-1 ring-lime-500/30'
+                                : 'border-slate-200 dark:border-slate-800 hover:border-slate-300 dark:hover:border-slate-700'
                             }`}
                           >
                             {inCart && (
-                              <span className="absolute -top-2 -right-2 w-6 h-6 rounded-full bg-lime-500 text-slate-950 font-black text-xs flex items-center justify-center shadow-md">
+                              <span className="absolute -top-2 -right-2 w-6 h-6 rounded-full bg-lime-500 text-slate-950 font-bold text-xs flex items-center justify-center shadow-sm">
                                 {inCart.quantity}
                               </span>
                             )}
 
                             <div>
-                              <div className="flex items-center justify-between gap-1 mb-2">
-                                <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400 truncate">
-                                  {product.category.replace('_', ' ')}
+                              <div className="flex items-center justify-between gap-1 mb-1.5">
+                                <span className="text-[11px] font-medium text-slate-500 dark:text-slate-400 truncate capitalize">
+                                  {product.category.toLowerCase().replace('_', ' & ')}
                                 </span>
-                                <span className={`text-[10px] font-bold px-1.5 py-0.5 rounded-full ${
+                                <span className={`text-[11px] font-semibold ${
                                   product.stock <= 0
-                                    ? 'bg-rose-500/15 text-rose-600 dark:text-rose-400'
+                                    ? 'text-rose-700 dark:text-rose-400'
                                     : product.stock <= product.lowStockThreshold
-                                    ? 'bg-amber-500/15 text-amber-600 dark:text-amber-400'
-                                    : 'bg-slate-100 dark:bg-slate-800 text-slate-500'
+                                    ? 'text-amber-700 dark:text-amber-400'
+                                    : 'text-slate-500 dark:text-slate-400'
                                 }`}>
                                   {product.stock <= 0 ? 'Out' : `${product.stock} left`}
                                 </span>
                               </div>
 
-                              <h4 className="text-xs sm:text-sm font-bold text-slate-900 dark:text-white line-clamp-2">
+                              <h4 className="text-xs sm:text-sm font-semibold text-slate-950 dark:text-white line-clamp-2 leading-snug">
                                 {product.name}
                               </h4>
                             </div>
 
-                            <div className="mt-3 pt-2.5 border-t border-slate-100 dark:border-slate-800 flex items-center justify-between">
-                              <span className="text-sm sm:text-base font-black text-lime-600 dark:text-lime-400">
+                            <div className="mt-2.5 pt-2 border-t border-slate-100 dark:border-slate-800 flex items-center justify-between">
+                              <span className={`text-sm sm:text-base font-bold ${
+                                Number(product.price) === 0
+                                  ? 'text-amber-700 dark:text-amber-400'
+                                  : 'text-slate-950 dark:text-white'
+                              }`}>
                                 ₱{product.price}
+                                {Number(product.price) === 0 && (
+                                  <span className="ml-1 text-[10px] font-medium">(No price)</span>
+                                )}
                               </span>
-                              <span className="p-1 rounded-lg bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-400 group-hover:bg-lime-500 group-hover:text-slate-950 transition-colors">
+                              <span className="p-1.5 rounded-lg bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 group-hover:bg-lime-500 group-hover:text-slate-950 transition-colors">
                                 <Plus className="w-3.5 h-3.5" />
                               </span>
                             </div>
@@ -4053,8 +4126,8 @@ export default function AdminPage() {
                   </div>
                 </div>
 
-                {/* POS Register Cart & Checkout Sidebar (4 Columns) */}
-                <div className="lg:col-span-5 xl:col-span-4 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-3xl p-4 sm:p-5 shadow-xl flex flex-col justify-between self-start sticky top-20">
+                {/* POS Register Cart & Checkout Sidebar (4 Columns - Sticky full-height dock) */}
+                <div className="lg:col-span-5 xl:col-span-4 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-4 sm:p-5 shadow-sm flex flex-col justify-between self-start lg:sticky lg:top-20 lg:max-h-[calc(100vh-6rem)] lg:overflow-y-auto">
                   <div>
                     <div className="flex items-center justify-between pb-3 border-b border-slate-200 dark:border-slate-800 mb-4">
                       <div className="flex items-center gap-2">
@@ -4782,54 +4855,64 @@ export default function AdminPage() {
               </button>
             </div>
 
-            {/* Courts Grid - 1 col on mobile, 2 on sm, 3 on lg */}
-            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3.5 sm:gap-6">
+            {/* Courts Grid - Balanced 2-col for <=2 courts, 3-col for 3+ */}
+            <div className={`grid gap-4 sm:gap-6 ${courts.length <= 2 ? 'grid-cols-1 md:grid-cols-2' : 'grid-cols-1 sm:grid-cols-2 lg:grid-cols-3'}`}>
               {courts.map((court) => (
                 <div
                   key={court.id}
-                  className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl sm:rounded-2xl p-4 sm:p-6 flex flex-col justify-between shadow-sm transition-colors"
+                  className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-5 sm:p-6 flex flex-col justify-between shadow-xs transition-colors"
                 >
                   <div>
-                    <div className="flex items-center justify-between mb-2 sm:mb-3">
-                      <span className="text-sm font-bold text-slate-950 dark:text-white">
+                    <div className="flex items-center justify-between mb-2">
+                      <span className="text-base font-bold text-slate-950 dark:text-white">
                         {court.name}
                       </span>
 
                       <button
                         onClick={() => handleToggleCourtActive(court)}
-                        className={`text-xs px-2.5 py-0.5 rounded-full font-bold cursor-pointer transition-colors flex items-center gap-1 ${
+                        className={`text-xs px-2.5 py-1 rounded-full font-semibold cursor-pointer transition-colors flex items-center gap-1.5 ${
                           court.isActive === 1
-                            ? 'bg-emerald-500/15 text-emerald-700 dark:text-emerald-400 border border-emerald-500/30'
-                            : 'bg-amber-500/15 text-amber-700 dark:text-amber-400 border border-amber-500/30'
+                            ? 'bg-emerald-500/15 text-emerald-800 dark:text-emerald-400 border border-emerald-500/30'
+                            : 'bg-amber-500/15 text-amber-800 dark:text-amber-400 border border-amber-500/30'
                         }`}
                         title="Click to toggle availability"
                       >
-                        {court.isActive === 1 ? '● Active' : '🔧 Maintenance'}
+                        {court.isActive === 1 ? (
+                          <>
+                            <span className="w-1.5 h-1.5 rounded-full bg-emerald-600 dark:bg-emerald-400" />
+                            <span>Active</span>
+                          </>
+                        ) : (
+                          <>
+                            <Wrench className="w-3 h-3" />
+                            <span>Maintenance</span>
+                          </>
+                        )}
                       </button>
                     </div>
 
-                    <p className="text-xs text-slate-500 dark:text-slate-400 mt-1 line-clamp-2">{court.description || 'Pickleball court ready for play.'}</p>
+                    <p className="text-xs text-slate-600 dark:text-slate-400 mt-1 line-clamp-2">{court.description || 'Pickleball court ready for play.'}</p>
 
-                    <div className="mt-3 sm:mt-4 pt-3 sm:pt-4 border-t border-slate-200 dark:border-slate-800">
+                    <div className="mt-4 pt-4 border-t border-slate-200 dark:border-slate-800 tabular-nums">
                       <div className="flex items-baseline justify-between">
-                        <span className="text-xs text-slate-500 dark:text-slate-400">Base Hourly Rate</span>
-                        <span className="text-lg sm:text-xl font-black text-lime-600 dark:text-lime-400">₱{court.hourlyRate}/hr</span>
+                        <span className="text-xs font-medium text-slate-600 dark:text-slate-400">Base hourly rate</span>
+                        <span className="text-lg sm:text-xl font-bold text-slate-950 dark:text-white">₱{court.hourlyRate}/hr</span>
                       </div>
 
                       {parsePricingRules(court.pricingRules).length > 0 && (
-                        <div className="mt-2.5 pt-2 border-t border-slate-100 dark:border-slate-800/60 space-y-1.5">
-                          <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400 dark:text-slate-500 block">
-                            Time-Range Rates
+                        <div className="mt-3 pt-3 border-t border-slate-100 dark:border-slate-800/60 space-y-1.5">
+                          <span className="text-xs font-medium text-slate-500 dark:text-slate-400 block">
+                            Time-range rates
                           </span>
                           <div className="flex flex-wrap gap-1.5">
                             {parsePricingRules(court.pricingRules).map((r) => (
                               <div
                                 key={r.id || r.startTime}
-                                className="flex items-center gap-1.5 px-2 py-1 rounded-lg bg-indigo-50 dark:bg-indigo-950/40 border border-indigo-200/60 dark:border-indigo-800/60 text-indigo-700 dark:text-indigo-300 text-xs font-semibold"
+                                className="flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-indigo-50 dark:bg-indigo-950/40 border border-indigo-200/60 dark:border-indigo-800/60 text-indigo-800 dark:text-indigo-300 text-xs font-medium"
                               >
-                                <Moon className="w-3 h-3 text-indigo-500" />
-                                <span>{r.label || 'Evening'}: {r.startTime} – {r.endTime}</span>
-                                <span className="font-black text-indigo-900 dark:text-indigo-200">₱{r.rate}/hr</span>
+                                <Moon className="w-3 h-3 text-indigo-600 dark:text-indigo-400" />
+                                <span>{r.label || 'Evening'}: {r.startTime} - {r.endTime}</span>
+                                <span className="font-bold text-indigo-950 dark:text-indigo-200">₱{r.rate}/hr</span>
                               </div>
                             ))}
                           </div>
@@ -4838,13 +4921,13 @@ export default function AdminPage() {
                     </div>
                   </div>
 
-                  <div className="mt-4 sm:mt-6 pt-3 sm:pt-4 border-t border-slate-200 dark:border-slate-800 flex items-center justify-between gap-2">
+                  <div className="mt-5 pt-4 border-t border-slate-200 dark:border-slate-800 flex items-center justify-between gap-2">
                     <button
                       onClick={() => handleToggleCourtActive(court)}
-                      className={`text-xs font-bold transition-colors cursor-pointer ${
+                      className={`text-xs font-semibold px-3 py-1.5 rounded-lg border transition-colors cursor-pointer ${
                         court.isActive === 1
-                          ? 'text-amber-600 dark:text-amber-400 hover:text-amber-700'
-                          : 'text-emerald-600 dark:text-emerald-400 hover:text-emerald-700'
+                          ? 'bg-amber-50 dark:bg-amber-950/20 text-amber-800 dark:text-amber-400 border-amber-200 dark:border-amber-900/40 hover:bg-amber-100 dark:hover:bg-amber-950/40'
+                          : 'bg-emerald-50 dark:bg-emerald-950/20 text-emerald-800 dark:text-emerald-400 border-emerald-200 dark:border-emerald-900/40 hover:bg-emerald-100 dark:hover:bg-emerald-950/40'
                       }`}
                     >
                       {court.isActive === 1 ? 'Set Maintenance' : 'Set Active'}
@@ -4853,7 +4936,7 @@ export default function AdminPage() {
                     <div className="flex items-center gap-2">
                       <button
                         onClick={() => openEditCourtModal(court)}
-                        className="flex items-center gap-1 text-xs text-lime-700 dark:text-lime-400 hover:text-lime-800 dark:hover:text-lime-300 px-2.5 py-1.5 rounded-lg bg-lime-500/10 hover:bg-lime-500/20 border border-lime-500/30 transition-colors cursor-pointer font-bold"
+                        className="flex items-center gap-1 text-xs text-slate-800 dark:text-slate-200 px-3 py-1.5 rounded-lg bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 border border-slate-200 dark:border-slate-700 transition-colors cursor-pointer font-semibold"
                         title="Edit court details and price"
                       >
                         <Edit2 className="w-3.5 h-3.5" />
@@ -4862,7 +4945,7 @@ export default function AdminPage() {
 
                       <button
                         onClick={() => handleDeleteCourt(court.id)}
-                        className="flex items-center gap-1 text-xs text-rose-600 dark:text-rose-400 hover:text-rose-700 dark:hover:text-rose-300 px-2.5 py-1.5 rounded-lg bg-rose-50 dark:bg-rose-950/20 hover:bg-rose-100 dark:hover:bg-rose-950/40 border border-rose-200 dark:border-rose-900/40 transition-colors cursor-pointer"
+                        className="flex items-center gap-1 text-xs text-rose-700 dark:text-rose-400 px-3 py-1.5 rounded-lg bg-rose-50 dark:bg-rose-950/20 hover:bg-rose-100 dark:hover:bg-rose-950/40 border border-rose-200 dark:border-rose-900/40 transition-colors cursor-pointer font-semibold"
                         title="Delete court"
                       >
                         <Trash2 className="w-3.5 h-3.5" />
@@ -4876,20 +4959,91 @@ export default function AdminPage() {
           </div>
         )}
 
-        {/* TAB 3: GCASH QR & SETTINGS */}
+        {/* TAB 3: GCASH QR & SETTINGS (Full-width 2-column workspace with sticky Save bar) */}
         {activeTab === 'settings' && (
-          <div className="max-w-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl sm:rounded-3xl p-4 sm:p-8 shadow-xl transition-colors">
-            <h3 className="text-lg sm:text-xl font-bold text-slate-950 dark:text-white">Payment & Facility Settings</h3>
-            <p className="text-xs text-slate-500 dark:text-slate-400 mt-1 mb-5 sm:mb-6">
-              Upload your official GCash QR Code image so players can easily scan to pay online.
-            </p>
+          <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 sm:gap-6 items-start">
+            {/* Left Settings Navigation Sidebar */}
+            <aside className="lg:col-span-3 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-2.5 shadow-xs lg:sticky lg:top-20">
+              <div className="px-2.5 py-2 mb-1">
+                <h3 className="text-sm font-bold text-slate-950 dark:text-white">Facility Settings</h3>
+                <p className="text-xs text-slate-500 dark:text-slate-400">Payments, hours, blocking & access</p>
+              </div>
+              <nav className="flex lg:flex-col gap-1 overflow-x-auto lg:overflow-visible scrollbar-none">
+                {[
+                  { id: 'payments' as const, label: 'GCash & Payments', icon: QrCode, badge: null },
+                  {
+                    id: 'availability' as const,
+                    label: 'Hours & Blocking',
+                    icon: Clock,
+                    badge: settingsIsBookingDisabled
+                      ? { text: 'Paused', cls: 'bg-rose-500/15 text-rose-700 dark:text-rose-400' }
+                      : settingsBookingCutoffEnabled
+                      ? { text: 'Cutoff On', cls: 'bg-amber-500/15 text-amber-800 dark:text-amber-300' }
+                      : null
+                  },
+                  {
+                    id: 'openplay' as const,
+                    label: 'Morning Open Play',
+                    icon: Users,
+                    badge: settingsOpenPlayEnabled
+                      ? { text: 'On', cls: 'bg-emerald-500/15 text-emerald-700 dark:text-emerald-400' }
+                      : null
+                  },
+                  {
+                    id: 'pricing' as const,
+                    label: 'Scheduled Pricing',
+                    icon: Calendar,
+                    badge: settingsScheduledPriceChanges.length > 0
+                      ? { text: String(settingsScheduledPriceChanges.length), cls: 'bg-slate-200 dark:bg-slate-700 text-slate-700 dark:text-slate-200' }
+                      : null
+                  },
+                  { id: 'security' as const, label: 'Access & Security', icon: Lock, badge: null }
+                ].map((item) => {
+                  const Icon = item.icon;
+                  const isActive = settingsSection === item.id;
+                  return (
+                    <button
+                      key={item.id}
+                      type="button"
+                      onClick={() => setSettingsSection(item.id)}
+                      className={`flex items-center justify-between gap-2 px-3 py-2.5 rounded-xl text-xs font-semibold whitespace-nowrap transition-colors cursor-pointer text-left ${
+                        isActive
+                          ? 'bg-lime-500/15 text-lime-900 dark:text-lime-300 border border-lime-600/30 dark:border-lime-500/30'
+                          : 'text-slate-600 dark:text-slate-400 hover:bg-slate-50 dark:hover:bg-slate-800/70 hover:text-slate-950 dark:hover:text-white border border-transparent'
+                      }`}
+                    >
+                      <span className="flex items-center gap-2">
+                        <Icon className="w-4 h-4 flex-shrink-0" />
+                        <span>{item.label}</span>
+                      </span>
+                      {item.badge && (
+                        <span className={`px-1.5 py-0.5 rounded-md text-[10px] font-semibold ${item.badge.cls}`}>
+                          {item.badge.text}
+                        </span>
+                      )}
+                    </button>
+                  );
+                })}
+              </nav>
+            </aside>
 
-            <form onSubmit={handleSaveSettings} className="space-y-5 sm:space-y-6">
-              {/* QR Code Upload Section */}
-              <div className="p-4 sm:p-5 rounded-xl sm:rounded-2xl bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 space-y-3.5 sm:space-y-4">
-                <label className="block text-xs font-bold uppercase tracking-wider text-slate-700 dark:text-slate-300">
-                  GCash QR Code Image
-                </label>
+            {/* Right Settings Form Content */}
+            <div className="lg:col-span-9">
+              <form onSubmit={handleSaveSettings} className="space-y-5">
+                {settingsSection === 'payments' && (
+                  <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-5 sm:p-6 shadow-xs space-y-5">
+                    <div>
+                      <h3 className="text-base sm:text-lg font-bold text-slate-950 dark:text-white">GCash & Payment Setup</h3>
+                      <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
+                        Upload your merchant QR code and account details shown to clients during checkout.
+                      </p>
+                    </div>
+
+                    {/* QR Code Upload Section */}
+                    <div className="pt-4 border-t border-slate-200 dark:border-slate-800 space-y-3.5">
+                      <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300">
+                        GCash QR Code Image
+                      </label>
 
                 <div className="flex flex-col sm:flex-row items-center gap-4 sm:gap-6">
                   {/* QR Preview Box */}
@@ -4957,13 +5111,17 @@ export default function AdminPage() {
                     placeholder="e.g. 0917-888-7235"
                     value={settingsNumber}
                     onChange={(e) => setSettingsNumber(e.target.value)}
-                    className="w-full px-3.5 py-2.5 bg-slate-50 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 rounded-xl text-slate-900 dark:text-white text-xs sm:text-sm focus:outline-none focus:border-lime-500 font-mono"
+                    className="w-full px-3.5 py-2.5 bg-slate-50 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 rounded-xl text-slate-900 dark:text-white text-xs sm:text-sm focus:outline-none focus:border-lime-500 tabular-nums"
                   />
                 </div>
               </div>
+                  </div>
+                )}
 
+                {settingsSection === 'availability' && (
+                  <div className="space-y-5">
               {/* Operating Hours Configuration */}
-              <div className="p-4 sm:p-5 rounded-xl sm:rounded-2xl bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 space-y-3.5 sm:space-y-4">
+              <div className="p-5 sm:p-6 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 shadow-xs space-y-3.5">
                 <div className="flex items-center gap-2">
                   <Clock className="w-4 h-4 text-lime-600 dark:text-lime-400" />
                   <label className="block text-xs font-bold uppercase tracking-wider text-slate-700 dark:text-slate-300">
@@ -5431,9 +5589,12 @@ export default function AdminPage() {
                   </div>
                 )}
               </div>
+                  </div>
+                )}
 
-              {/* Morning Player-Based Open Play (Unlimited Pass) */}
-              <div className="p-4 sm:p-5 rounded-xl sm:rounded-2xl bg-gradient-to-br from-lime-500/10 via-emerald-500/5 to-teal-500/10 border-2 border-lime-500/30 dark:border-lime-500/20 space-y-4">
+                {settingsSection === 'openplay' && (
+              /* Morning Player-Based Open Play (Unlimited Pass) */
+              <div className="p-5 sm:p-6 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 shadow-xs space-y-4">
                 <div className="flex items-center justify-between">
                   <div className="flex items-center gap-2">
                     <Sparkles className="w-4 h-4 text-lime-600 dark:text-lime-400" />
@@ -5665,9 +5826,11 @@ export default function AdminPage() {
                   </button>
                 </div>
               </div>
+                )}
 
-              {/* SCHEDULED COURT & OPEN PLAY PRICE CHANGES */}
-              <div className="p-4 sm:p-5 rounded-xl sm:rounded-2xl bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 space-y-3.5 sm:space-y-4">
+                {settingsSection === 'pricing' && (
+              /* SCHEDULED COURT & OPEN PLAY PRICE CHANGES */
+              <div className="p-5 sm:p-6 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 shadow-xs space-y-4">
                 <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
                   <div>
                     <span className="text-xs font-bold uppercase tracking-wider text-slate-700 dark:text-slate-300 flex items-center gap-1.5">
@@ -5811,9 +5974,11 @@ export default function AdminPage() {
                   </div>
                 )}
               </div>
+                )}
 
-              {/* Credentials & Access Management */}
-              <div className="pt-4 border-t border-slate-200 dark:border-slate-800 space-y-4">
+                {settingsSection === 'security' && (
+              /* Credentials & Access Management */
+              <div className="p-5 sm:p-6 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 shadow-xs space-y-4">
                 <h4 className="text-xs font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400 flex items-center gap-1.5">
                   <Lock className="w-3.5 h-3.5" />
                   Access & Security Credentials
@@ -5926,21 +6091,31 @@ export default function AdminPage() {
                   )}
                 </div>
               </div>
+                )}
 
-              {settingsSavedMsg && (
-                <div className="p-3 rounded-xl bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-200 dark:border-emerald-800/60 text-emerald-800 dark:text-emerald-300 text-xs flex items-center gap-2">
-                  <Check className="w-4 h-4 text-emerald-600 dark:text-emerald-400" />
-                  <span>{settingsSavedMsg}</span>
+                {/* Sticky Save Bar */}
+                <div className="sticky bottom-3 z-20 p-3.5 sm:p-4 rounded-2xl bg-white/95 dark:bg-slate-900/95 backdrop-blur-md border border-slate-200 dark:border-slate-800 shadow-lg flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                  <div className="min-w-0">
+                    {settingsSavedMsg ? (
+                      <div className="text-emerald-700 dark:text-emerald-400 text-xs font-semibold flex items-center gap-1.5">
+                        <Check className="w-4 h-4 flex-shrink-0" />
+                        <span>{settingsSavedMsg}</span>
+                      </div>
+                    ) : (
+                      <p className="text-xs text-slate-500 dark:text-slate-400">
+                        Changes across all sections are saved together.
+                      </p>
+                    )}
+                  </div>
+                  <button
+                    type="submit"
+                    className="w-full sm:w-auto px-6 py-2.5 rounded-xl bg-lime-500 hover:bg-lime-400 text-slate-950 font-bold text-xs sm:text-sm shadow-sm transition-colors cursor-pointer flex-shrink-0"
+                  >
+                    Save Settings
+                  </button>
                 </div>
-              )}
-
-              <button
-                type="submit"
-                className="w-full py-3.5 rounded-xl bg-lime-500 hover:bg-lime-400 text-slate-950 font-black text-xs sm:text-sm shadow-xl shadow-lime-500/25 transition-all cursor-pointer"
-              >
-                Save Settings
-              </button>
-            </form>
+              </form>
+            </div>
           </div>
         )}
       </main>
