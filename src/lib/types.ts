@@ -328,6 +328,72 @@ export function isHourInClosureRange(
   }
 }
 
+export function getHourlySlotsInRange(startTime: string, endTime: string): string[] {
+  const startH = parseInt((startTime || '').split(':')[0], 10);
+  let endH = parseInt((endTime || '').split(':')[0], 10);
+  if (endTime === '24:00') endH = 24;
+  if (Number.isNaN(startH) || Number.isNaN(endH)) return [];
+
+  const slots: string[] = [];
+  if (startH < endH) {
+    for (let h = startH; h < endH; h++) {
+      slots.push(`${String(h).padStart(2, '0')}:00`);
+    }
+  } else if (startH > endH) {
+    for (let h = startH; h < 24; h++) {
+      slots.push(`${String(h).padStart(2, '0')}:00`);
+    }
+    for (let h = 0; h < endH; h++) {
+      slots.push(`${String(h).padStart(2, '0')}:00`);
+    }
+  } else {
+    slots.push(`${String(startH).padStart(2, '0')}:00`);
+  }
+  return slots;
+}
+
+export function doesTimeRangeOverlapClosure(
+  startTime: string,
+  endTime: string,
+  closureStartTime?: string,
+  closureEndTime?: string
+): boolean {
+  if (!closureStartTime || !closureEndTime || closureStartTime === closureEndTime) {
+    return true; // entire day closed if no partial time window
+  }
+  const slots = getHourlySlotsInRange(startTime, endTime);
+  if (slots.length === 0) return isHourInClosureRange(startTime, closureStartTime, closureEndTime);
+  return slots.some((slot) => isHourInClosureRange(slot, closureStartTime, closureEndTime));
+}
+
+export function hasPartialClosureTimeWindow(settings?: Partial<SystemSettings> | null): boolean {
+  if (!settings) return false;
+  return Boolean(
+    settings.closureStartTime &&
+    settings.closureEndTime &&
+    settings.closureStartTime !== settings.closureEndTime
+  );
+}
+
+export function isClosureActiveOnDate(
+  dateStr: string,
+  settings?: Partial<SystemSettings> | null
+): boolean {
+  if (!settings) return false;
+  if (Number(settings.isBookingDisabled) === 1) return true;
+
+  const hasDates = Boolean(settings.closureStartDate);
+  if (hasDates) {
+    if (settings.closureStartDate && settings.closureEndDate) {
+      return Boolean(dateStr && dateStr >= settings.closureStartDate && dateStr <= settings.closureEndDate);
+    }
+    return Boolean(dateStr && dateStr === settings.closureStartDate);
+  }
+
+  // No specific dates configured: a partial time window applies daily
+  return hasPartialClosureTimeWindow(settings);
+}
+
 export interface PhilippineNow {
   dateStr: string;      // YYYY-MM-DD in Asia/Manila (UTC+8)
   hours: number;        // 0..23

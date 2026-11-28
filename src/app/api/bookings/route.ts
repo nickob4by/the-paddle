@@ -9,6 +9,9 @@ import {
   getEffectiveOpenPlayPrice,
   getEffectiveCourtHourlyRate,
   isHourInClosureRange,
+  doesTimeRangeOverlapClosure,
+  hasPartialClosureTimeWindow,
+  isClosureActiveOnDate,
   isOpenPlayActiveOnDate,
   isCourtParticipatingInOpenPlay,
   isHourInOpenPlayWindow,
@@ -231,18 +234,14 @@ export async function POST(request: Request) {
       }
     }
 
-    // Check facility closures
-    const isGloballyDisabled = Number(settings.isBookingDisabled) === 1;
-    const isDateClosed = Boolean(
-      (settings.closureStartDate && settings.closureEndDate && bookingDate >= settings.closureStartDate && bookingDate <= settings.closureEndDate) ||
-      (settings.closureStartDate && !settings.closureEndDate && bookingDate === settings.closureStartDate)
-    );
-
-    if (!isAdmin && (isGloballyDisabled || isDateClosed)) {
-      const hasTimeWindow = Boolean(settings.closureStartTime && settings.closureEndTime && settings.closureStartTime !== settings.closureEndTime);
+    // Check facility closures (supports global disable, date-range closures, and standalone daily time windows)
+    if (!isAdmin && isClosureActiveOnDate(bookingDate, settings)) {
+      const hasTimeWindow = hasPartialClosureTimeWindow(settings);
       let overlapsClosure = true;
       if (hasTimeWindow) {
-        overlapsClosure = isHourInClosureRange(startTime, settings.closureStartTime, settings.closureEndTime);
+        const rangeStart = isPass ? (settings.openPlayStartTime || '05:00') : startTime;
+        const rangeEnd = isPass ? (settings.openPlayEndTime || '11:00') : endTime;
+        overlapsClosure = doesTimeRangeOverlapClosure(rangeStart, rangeEnd, settings.closureStartTime, settings.closureEndTime);
       }
       if (overlapsClosure) {
         const notice = settings.closureBannerText || settings.closureReason || 'The facility is temporarily closed for maintenance or vacation.';

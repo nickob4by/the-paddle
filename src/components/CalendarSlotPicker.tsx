@@ -9,6 +9,9 @@ import {
   getSlotPricingRule,
   parsePricingRules,
   isHourInClosureRange,
+  doesTimeRangeOverlapClosure,
+  hasPartialClosureTimeWindow,
+  isClosureActiveOnDate,
   isOpenPlayActiveOnDate,
   isCourtParticipatingInOpenPlay,
   isHourInOpenPlayWindow,
@@ -108,12 +111,16 @@ export default function CalendarSlotPicker({
   const [closeTime, setCloseTime] = useState<string>(initialCloseTime || '22:00');
   const [cutoffTick, setCutoffTick] = useState<number>(0);
 
-  const isDateInClosure = Boolean(
-    isBookingDisabled ||
-    (closureStartDate && closureEndDate && selectedDate >= closureStartDate && selectedDate <= closureEndDate) ||
-    (closureStartDate && !closureEndDate && selectedDate === closureStartDate)
-  );
-  const hasPartialTimeWindow = Boolean(closureStartTime && closureEndTime && closureStartTime !== closureEndTime);
+  const closureSettings = useMemo(() => ({
+    isBookingDisabled: isBookingDisabled ? 1 : 0,
+    closureStartDate,
+    closureEndDate,
+    closureStartTime,
+    closureEndTime
+  }), [isBookingDisabled, closureStartDate, closureEndDate, closureStartTime, closureEndTime]);
+
+  const isDateInClosure = isClosureActiveOnDate(selectedDate, closureSettings);
+  const hasPartialTimeWindow = hasPartialClosureTimeWindow(closureSettings);
   const isAllDayClosure = isDateInClosure && !hasPartialTimeWindow;
   const isCurrentCourtInMaintenance = selectedCourt?.isActive === 0;
 
@@ -164,6 +171,24 @@ export default function CalendarSlotPicker({
     return isOpenPlayActiveOnDate(selectedDate, openPlaySettings) &&
            isCourtParticipatingInOpenPlay(selectedCourt?.id, openPlaySettings);
   }, [selectedDate, selectedCourt?.id, openPlaySettings]);
+
+  const isOpenPlayBlockedByClosure = useMemo(() => {
+    if (!isDateInClosure) return false;
+    if (!hasPartialTimeWindow) return true;
+    return doesTimeRangeOverlapClosure(
+      openPlaySettings.openPlayStartTime,
+      openPlaySettings.openPlayEndTime,
+      closureStartTime,
+      closureEndTime
+    );
+  }, [
+    isDateInClosure,
+    hasPartialTimeWindow,
+    openPlaySettings.openPlayStartTime,
+    openPlaySettings.openPlayEndTime,
+    closureStartTime,
+    closureEndTime
+  ]);
 
   // Open Play headcount tracking on selected date
   const openPlayHeadcount = useMemo(() => {
@@ -780,13 +805,6 @@ export default function CalendarSlotPicker({
 
       {/* STEP 3: TIME SLOTS OR CLOSURE / MAINTENANCE CARDS */}
       {(() => {
-        const isDateInClosure = Boolean(
-          isBookingDisabled ||
-          (closureStartDate && closureEndDate && selectedDate >= closureStartDate && selectedDate <= closureEndDate) ||
-          (closureStartDate && !closureEndDate && selectedDate === closureStartDate)
-        );
-        const isCurrentCourtInMaintenance = selectedCourt?.isActive === 0;
-
         if (isAllDayClosure) {
           return (
             <div className="mt-6 sm:mt-7 p-6 sm:p-10 rounded-2xl bg-amber-500/10 border border-amber-500/30 text-center animate-in fade-in">
@@ -880,7 +898,7 @@ export default function CalendarSlotPicker({
               <div className="mt-5 p-3 sm:p-3.5 rounded-xl bg-amber-500/10 border border-amber-500/30 flex items-center gap-2.5 text-xs text-amber-950 dark:text-amber-200 font-medium animate-in fade-in">
                 <AlertTriangle className="w-4 h-4 text-amber-600 dark:text-amber-400 flex-shrink-0 animate-pulse" />
                 <span>
-                  {closureBannerText || `Notice: Closed from ${closureStartTime} to ${closureEndTime} for this date. Remaining hours are open for booking!`}
+                  {closureBannerText || `Notice: Closed from ${formatTime12h(closureStartTime)} to ${formatTime12h(closureEndTime)}. Remaining hours are open for booking!`}
                 </span>
               </div>
             )}
@@ -976,7 +994,7 @@ export default function CalendarSlotPicker({
               <div className="flex-shrink-0 pt-2 sm:pt-0">
                 <button
                   type="button"
-                  disabled={isOpenPlayFull || isOpenPlaySessionPassed || isDateInClosure}
+                  disabled={isOpenPlayFull || isOpenPlaySessionPassed || isOpenPlayBlockedByClosure}
                   onClick={() => {
                     onProceedToBooking({
                       court: selectedCourt,
@@ -990,13 +1008,15 @@ export default function CalendarSlotPicker({
                     });
                   }}
                   className={`w-full sm:w-auto px-5 py-3 rounded-xl font-black text-xs sm:text-sm transition-all shadow-md flex items-center justify-center gap-2 cursor-pointer ${
-                    isOpenPlayFull || isOpenPlaySessionPassed || isDateInClosure
+                    isOpenPlayFull || isOpenPlaySessionPassed || isOpenPlayBlockedByClosure
                       ? 'bg-slate-200 dark:bg-slate-800 text-slate-400 dark:text-slate-500 cursor-not-allowed border border-slate-300 dark:border-slate-700'
                       : 'bg-lime-500 hover:bg-lime-400 text-slate-950 shadow-lime-500/25 hover:scale-105 active:scale-95'
                   }`}
                 >
                   <span>
-                    {isOpenPlaySessionPassed
+                    {isOpenPlayBlockedByClosure
+                      ? 'Closed During Scheduled Hours'
+                      : isOpenPlaySessionPassed
                       ? 'Morning Session Concluded Today'
                       : isOpenPlayFull
                       ? 'Session Full (Sold Out)'
@@ -1004,7 +1024,7 @@ export default function CalendarSlotPicker({
                       ? `Join Live Session (₱${effectiveOpenPlayPrice}) • Drop In Now`
                       : `Book Open Play Pass (₱${effectiveOpenPlayPrice})`}
                   </span>
-                  {!isOpenPlayFull && !isOpenPlaySessionPassed && !isDateInClosure && (
+                  {!isOpenPlayFull && !isOpenPlaySessionPassed && !isOpenPlayBlockedByClosure && (
                     <ChevronRight className="w-4 h-4 stroke-[3]" />
                   )}
                 </button>

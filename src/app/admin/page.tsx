@@ -4977,6 +4977,23 @@ export default function AdminPage() {
                     icon: Clock,
                     badge: settingsIsBookingDisabled
                       ? { text: 'Paused', cls: 'bg-rose-500/15 text-rose-700 dark:text-rose-400' }
+                      : Boolean(
+                          todayStr &&
+                            ((settingsClosureStartDate &&
+                              settingsClosureEndDate &&
+                              todayStr >= settingsClosureStartDate &&
+                              todayStr <= settingsClosureEndDate) ||
+                              (settingsClosureStartDate && !settingsClosureEndDate && todayStr === settingsClosureStartDate))
+                        )
+                      ? { text: 'Closed', cls: 'bg-amber-500/15 text-amber-800 dark:text-amber-300' }
+                      : settingsClosureStartDate
+                      ? { text: 'Scheduled', cls: 'bg-amber-500/15 text-amber-800 dark:text-amber-300' }
+                      : Boolean(
+                          settingsClosureStartTime &&
+                            settingsClosureEndTime &&
+                            settingsClosureStartTime !== settingsClosureEndTime
+                        )
+                      ? { text: 'Hours Closed', cls: 'bg-amber-500/15 text-amber-800 dark:text-amber-300' }
                       : settingsBookingCutoffEnabled
                       ? { text: 'Cutoff On', cls: 'bg-amber-500/15 text-amber-800 dark:text-amber-300' }
                       : null
@@ -5185,25 +5202,80 @@ export default function AdminPage() {
               </div>
 
               {/* Facility Status & Vacation / Maintenance Closure */}
+              {(() => {
+                const isScheduledClosureActiveToday = Boolean(
+                  todayStr &&
+                    ((settingsClosureStartDate &&
+                      settingsClosureEndDate &&
+                      todayStr >= settingsClosureStartDate &&
+                      todayStr <= settingsClosureEndDate) ||
+                      (settingsClosureStartDate && !settingsClosureEndDate && todayStr === settingsClosureStartDate))
+                );
+                const hasUpcomingClosure = Boolean(settingsClosureStartDate && todayStr && todayStr < settingsClosureStartDate);
+                const hasStandaloneDailyClosedHours = Boolean(
+                  !settingsClosureStartDate &&
+                    settingsClosureStartTime &&
+                    settingsClosureEndTime &&
+                    settingsClosureStartTime !== settingsClosureEndTime
+                );
+
+                return (
               <div className="p-4 sm:p-5 rounded-xl sm:rounded-2xl bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 space-y-4">
-                <div className="flex items-center justify-between">
+                <div className="flex items-center justify-between gap-2 flex-wrap">
                   <div className="flex items-center gap-2">
                     <Wrench className="w-4 h-4 text-amber-500" />
                     <label className="block text-xs font-bold uppercase tracking-wider text-slate-700 dark:text-slate-300">
                       Facility Status & Booking Availability
                     </label>
                   </div>
-                  <span className={`text-[10px] sm:text-xs px-2.5 py-0.5 rounded-full font-black ${
+                  <span className={`text-[10px] sm:text-xs px-2.5 py-0.5 rounded-full font-bold ${
                     settingsIsBookingDisabled
                       ? 'bg-rose-500/15 text-rose-700 dark:text-rose-400 border border-rose-500/30'
+                      : isScheduledClosureActiveToday || hasStandaloneDailyClosedHours
+                      ? 'bg-amber-500/15 text-amber-800 dark:text-amber-300 border border-amber-500/30'
+                      : hasUpcomingClosure
+                      ? 'bg-amber-500/15 text-amber-800 dark:text-amber-300 border border-amber-500/30'
                       : 'bg-emerald-500/15 text-emerald-700 dark:text-emerald-400 border border-emerald-500/30'
                   }`}>
-                    {settingsIsBookingDisabled ? '● Bookings Disabled' : '● Accepting Bookings'}
+                    {settingsIsBookingDisabled
+                      ? '● Bookings Disabled'
+                      : isScheduledClosureActiveToday
+                      ? '● Scheduled Closure Active'
+                      : hasStandaloneDailyClosedHours
+                      ? `● Daily Closed Hours (${formatTime12h(settingsClosureStartTime)} - ${formatTime12h(settingsClosureEndTime)})`
+                      : hasUpcomingClosure
+                      ? '● Upcoming Closure Scheduled'
+                      : '● Accepting Bookings'}
                   </span>
                 </div>
                 <p className="text-xs text-slate-500 dark:text-slate-400">
                   Control whether clients can book courts online. Use this when having a vacation, facility-wide maintenance, or holiday break.
                 </p>
+
+                {isScheduledClosureActiveToday && !settingsIsBookingDisabled && (
+                  <div className="p-3 rounded-xl bg-amber-500/10 border border-amber-500/30 flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-xs text-amber-900 dark:text-amber-200">
+                    <span>
+                      <strong>Active scheduled closure:</strong> Dates{' '}
+                      <strong>{settingsClosureStartDate}{settingsClosureEndDate ? ` to ${settingsClosureEndDate}` : ''}</strong>
+                      {settingsClosureStartTime && settingsClosureEndTime && settingsClosureStartTime !== settingsClosureEndTime
+                        ? ` (${formatTime12h(settingsClosureStartTime)} - ${formatTime12h(settingsClosureEndTime)})`
+                        : ' (All Day)'}{' '}
+                      are currently blocking client bookings.
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setSettingsClosureStartDate('');
+                        setSettingsClosureEndDate('');
+                        setSettingsClosureStartTime('');
+                        setSettingsClosureEndTime('');
+                      }}
+                      className="px-2.5 py-1 rounded-lg bg-amber-600 hover:bg-amber-500 text-white font-semibold text-xs whitespace-nowrap cursor-pointer self-start sm:self-auto"
+                    >
+                      Clear Closure (then Save)
+                    </button>
+                  </div>
+                )}
 
                 {/* Master Switch */}
                 <div className="flex items-center justify-between p-3 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800">
@@ -5297,7 +5369,7 @@ export default function AdminPage() {
                     )}
                   </div>
                   <p className="text-[11px] text-slate-500 dark:text-slate-400">
-                    Leave blank to close for the entire day. Or specify hours (e.g. 5:00 AM to 1:00 PM) to close only the morning, leaving evening hours open for bookings.
+                    Specify hours (e.g. 12:00 AM to 3:00 AM or 5:00 AM to 1:00 PM) to close only those court slots. If no dates are set above, this applies every day; select a From Date above to limit it to specific date(s). Leave blank for an all-day closure when dates or Disable All are active.
                   </p>
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                     <div>
@@ -5589,6 +5661,8 @@ export default function AdminPage() {
                   </div>
                 )}
               </div>
+                );
+              })()}
                   </div>
                 )}
 
