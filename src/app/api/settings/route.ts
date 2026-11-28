@@ -18,7 +18,8 @@ async function ensureSettingsSchema() {
     'ALTER TABLE settings ADD COLUMN ownerPin TEXT DEFAULT "owner123"',
     'ALTER TABLE settings ADD COLUMN bookingCutoffEnabled INTEGER DEFAULT 0',
     'ALTER TABLE settings ADD COLUMN bookingCutoffStartTime TEXT DEFAULT ""',
-    'ALTER TABLE settings ADD COLUMN bookingCutoffEndTime TEXT DEFAULT ""'
+    'ALTER TABLE settings ADD COLUMN bookingCutoffEndTime TEXT DEFAULT ""',
+    "ALTER TABLE settings ADD COLUMN scheduledClosures TEXT DEFAULT '[]'"
   ];
 
   for (const sql of columnsToAdd) {
@@ -37,7 +38,7 @@ const SELECT_SETTINGS_COLS = `
   closureReason, closureBannerText, closureStartDate, closureEndDate, closureStartTime, closureEndTime,
   bookingCutoffEnabled, bookingCutoffStartTime, bookingCutoffEndTime,
   openPlayEnabled, openPlayStartTime, openPlayEndTime, openPlayPrice, openPlayCapacity, openPlayCourtIds, openPlayDays,
-  noticeBannerEnabled, scheduledPriceChanges,
+  noticeBannerEnabled, scheduledPriceChanges, scheduledClosures,
   updatedAt
 `;
 
@@ -64,7 +65,8 @@ export async function GET(request: Request) {
       openPlayCourtIds: rawSettings.openPlayCourtIds || 'all',
       openPlayDays: rawSettings.openPlayDays || '["MON","TUE","WED","THU","FRI","SAT","SUN"]',
       noticeBannerEnabled: rawSettings.noticeBannerEnabled !== undefined && rawSettings.noticeBannerEnabled !== null ? Number(rawSettings.noticeBannerEnabled) : 0,
-      scheduledPriceChanges: rawSettings.scheduledPriceChanges || '[]'
+      scheduledPriceChanges: rawSettings.scheduledPriceChanges || '[]',
+      scheduledClosures: rawSettings.scheduledClosures || '[]'
     };
 
     return NextResponse.json(
@@ -109,7 +111,8 @@ export async function PUT(request: Request) {
       openPlayCourtIds,
       openPlayDays,
       noticeBannerEnabled,
-      scheduledPriceChanges
+      scheduledPriceChanges,
+      scheduledClosures
     } = body;
 
     const currentRes = await db.execute({ sql: 'SELECT * FROM settings WHERE id = ?', args: ['default'] });
@@ -178,6 +181,7 @@ export async function PUT(request: Request) {
                 openPlayDays = COALESCE(?, openPlayDays),
                 noticeBannerEnabled = COALESCE(?, noticeBannerEnabled),
                 scheduledPriceChanges = COALESCE(?, scheduledPriceChanges),
+                scheduledClosures = COALESCE(?, scheduledClosures),
                 updatedAt = ?
             WHERE id = ?`,
       args: [
@@ -207,6 +211,7 @@ export async function PUT(request: Request) {
         openPlayDays !== undefined ? openPlayDays : null,
         noticeBannerEnabled !== undefined ? Number(noticeBannerEnabled) : null,
         scheduledPriceChanges !== undefined ? (typeof scheduledPriceChanges === 'string' ? scheduledPriceChanges : JSON.stringify(scheduledPriceChanges)) : null,
+        scheduledClosures !== undefined ? (typeof scheduledClosures === 'string' ? scheduledClosures : JSON.stringify(scheduledClosures)) : null,
         updatedAt,
         'default'
       ]
@@ -231,7 +236,8 @@ export async function PUT(request: Request) {
       openPlayCourtIds: rawSettings.openPlayCourtIds || 'all',
       openPlayDays: rawSettings.openPlayDays || '["MON","TUE","WED","THU","FRI","SAT","SUN"]',
       noticeBannerEnabled: rawSettings.noticeBannerEnabled !== undefined && rawSettings.noticeBannerEnabled !== null ? Number(rawSettings.noticeBannerEnabled) : 0,
-      scheduledPriceChanges: rawSettings.scheduledPriceChanges || '[]'
+      scheduledPriceChanges: rawSettings.scheduledPriceChanges || '[]',
+      scheduledClosures: rawSettings.scheduledClosures || '[]'
     };
 
     function rawPlaySettingsEndTime(s: any) {

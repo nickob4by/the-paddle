@@ -12,6 +12,7 @@ import {
   doesTimeRangeOverlapClosure,
   hasPartialClosureTimeWindow,
   isClosureActiveOnDate,
+  getOverlappingClosureForRange,
   isOpenPlayActiveOnDate,
   isCourtParticipatingInOpenPlay,
   isHourInOpenPlayWindow,
@@ -27,7 +28,8 @@ async function ensureBookingsSchema() {
     "ALTER TABLE bookings ADD COLUMN bookingType TEXT DEFAULT 'STANDARD'",
     'ALTER TABLE settings ADD COLUMN bookingCutoffEnabled INTEGER DEFAULT 0',
     'ALTER TABLE settings ADD COLUMN bookingCutoffStartTime TEXT DEFAULT ""',
-    'ALTER TABLE settings ADD COLUMN bookingCutoffEndTime TEXT DEFAULT ""'
+    'ALTER TABLE settings ADD COLUMN bookingCutoffEndTime TEXT DEFAULT ""',
+    "ALTER TABLE settings ADD COLUMN scheduledClosures TEXT DEFAULT '[]'"
   ];
   for (const sql of migrations) {
     try {
@@ -181,7 +183,7 @@ export async function POST(request: Request) {
     // Fetch system settings for closures, daily cutoff, and open play configuration
     const settingsRes = await db.execute({
       sql: `SELECT id, isBookingDisabled, closureReason, closureBannerText, closureStartDate, closureEndDate,
-                   closureStartTime, closureEndTime, bookingCutoffEnabled, bookingCutoffStartTime, bookingCutoffEndTime,
+                   closureStartTime, closureEndTime, scheduledClosures, bookingCutoffEnabled, bookingCutoffStartTime, bookingCutoffEndTime,
                    openPlayEnabled, openPlayStartTime, openPlayEndTime,
                    openPlayPrice, openPlayCapacity, openPlayCourtIds, openPlayDays, scheduledPriceChanges
             FROM settings WHERE id = ?`,
@@ -234,17 +236,17 @@ export async function POST(request: Request) {
       }
     }
 
-    // Check facility closures (supports global disable, date-range closures, and standalone daily time windows)
-    if (!isAdmin && isClosureActiveOnDate(bookingDate, settings)) {
-      const hasTimeWindow = hasPartialClosureTimeWindow(settings);
-      let overlapsClosure = true;
-      if (hasTimeWindow) {
-        const rangeStart = isPass ? (settings.openPlayStartTime || '05:00') : startTime;
-        const rangeEnd = isPass ? (settings.openPlayEndTime || '11:00') : endTime;
-        overlapsClosure = doesTimeRangeOverlapClosure(rangeStart, rangeEnd, settings.closureStartTime, settings.closureEndTime);
-      }
-      if (overlapsClosure) {
-        const notice = settings.closureBannerText || settings.closureReason || 'The facility is temporarily closed for maintenance or vacation.';
+    // Check facility closures (supports global disable, multiple scheduled blocking periods, and daily closed hours)
+    if (!isAdmin) {
+      const rangeStart = isPass ? (settings.openPlayStartTime || '05:00') : startTime;
+      const rangeEnd = isPass ? (settings.openPlayEndTime || '11:00') : endTime;
+      const matchedClosure = getOverlappingClosureForRange(bookingDate, rangeStart, rangeEnd, settings, courtId);
+      if (matchedClosure) {
+        const notice =
+          matchedClosure.reason ||
+          settings.closureBannerText ||
+          settings.closureReason ||
+          `${matchedClosure.name || 'Facility closed'} — bookings are unavailable for this time.`;
         return NextResponse.json({ success: false, error: `Bookings are unavailable for this time: ${notice}` }, { status: 400 });
       }
     }

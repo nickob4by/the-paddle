@@ -118,6 +118,20 @@ export interface SystemSettings {
   openPlayDays?: string;      // JSON array e.g. '["MON","TUE","WED","THU","FRI","SAT","SUN"]'
   noticeBannerEnabled?: number; // 1 = enabled (visible on homepage), 0 = disabled (hidden)
   scheduledPriceChanges?: string; // JSON array of ScheduledPriceChange
+  scheduledClosures?: string; // JSON array of ScheduledClosure
+}
+
+export interface ScheduledClosure {
+  id: string;
+  name: string;        // e.g. "Christmas Break", "Private Tournament", "Late-Night Closure"
+  startDate?: string;  // "YYYY-MM-DD" (omit for Every Day recurring hours)
+  endDate?: string;    // "YYYY-MM-DD" (optional; single-day if omitted)
+  startTime?: string;  // "HH:00" (omit for All-Day)
+  endTime?: string;    // "HH:00" (omit for All-Day)
+  courtIds?: string[]; // empty/undefined or ['all'] = All Courts; otherwise specific court IDs
+  reason?: string;     // optional custom notice for clients
+  isActive?: number;   // 1 = active (default), 0 = paused
+  createdAt: string;
 }
 
 export interface ScheduledPriceChange {
@@ -392,6 +406,157 @@ export function isClosureActiveOnDate(
 
   // No specific dates configured: a partial time window applies daily
   return hasPartialClosureTimeWindow(settings);
+}
+
+export function parseScheduledClosures(data: unknown): ScheduledClosure[] {
+  if (!data) return [];
+  if (Array.isArray(data)) return data as ScheduledClosure[];
+  if (typeof data === 'string') {
+    try {
+      const parsed = JSON.parse(data);
+      return Array.isArray(parsed) ? (parsed as ScheduledClosure[]) : [];
+    } catch {
+      return [];
+    }
+  }
+  return [];
+}
+
+export function isClosurePartialWindow(closure: Pick<ScheduledClosure, 'startTime' | 'endTime'>): boolean {
+  return Boolean(closure.startTime && closure.endTime && closure.startTime !== closure.endTime);
+}
+
+export function getEffectiveScheduledClosures(settings?: Partial<SystemSettings> | null): ScheduledClosure[] {
+  if (!settings) return [];
+  const parsed = parseScheduledClosures(settings.scheduledClosures);
+  if (parsed.length > 0) return parsed;
+
+  // Backward-compatible fallback for legacy single-slot closure columns
+  const hasLegacyDate = Boolean(settings.closureStartDate);
+  const hasLegacyWindow = hasPartialClosureTimeWindow(settings);
+  if (hasLegacyDate || hasLegacyWindow) {
+    return [
+      {
+        id: 'legacy-closure',
+        name: hasLegacyDate ? 'Scheduled Closure' : 'Daily Closed Hours',
+        startDate: settings.closureStartDate || '',
+        endDate: settings.closureEndDate || '',
+        startTime: settings.closureStartTime || '',
+        endTime: settings.closureEndTime || '',
+        reason: settings.closureBannerText || settings.closureReason || '',
+        isActive: 1,
+        createdAt: settings.updatedAt || ''
+      }
+    ];
+  }
+
+  return [];
+}
+
+export function isScheduledClosureActiveOnDate(dateStr: string, closure: ScheduledClosure): boolean {
+  if (closure.isActive !== undefined && Number(closure.isActive) === 0) return false;
+
+  const hasStartDate = Boolean(closure.startDate);
+  if (hasStartDate) {
+    if (!dateStr) return false;
+    if (closure.endDate) {
+      return dateStr >= closure.startDate! && dateStr <= closure.endDate;
+    }
+    return dateStr === closure.startDate;
+  }
+
+  // Daily recurring schedule (no date specified) must have a valid time window
+  return isClosurePartialWindow(closure);
+}
+
+export function doesClosureApplyToCourt(
+  closure: Pick<ScheduledClosure, 'courtIds'>,
+  courtId?: string
+): boolean {
+  if (!closure.courtIds || closure.courtIds.length === 0 || closure.courtIds.includes('all')) {
+    return true;
+  }
+  if (!courtId) return true;
+  return closure.courtIds.includes(courtId);
+}
+
+export function getActiveClosuresForDate(
+  dateStr: string,
+  settings?: Partial<SystemSettings> | null,
+  courtId?: string
+): ScheduledClosure[] {
+  if (!settings) return [];
+  const list = getEffectiveScheduledClosures(settings);
+  return list.filter((c) => isScheduledClosureActiveOnDate(dateStr, c) && doesClosureApplyToCourt(c, courtId));
+}
+
+export function isDateAllDayClosed(
+  dateStr: string,
+  settings?: Partial<SystemSettings> | null,
+  courtId?: string
+): boolean {
+  if (!settings) return false;
+  if (Number(settings.isBookingDisabled) === 1 && !hasPartialClosureTimeWindow(settings)) {
+    return true;
+  }
+  const activeForDate = getActiveClosuresForDate(dateStr, settings, courtId);
+  return activeForDate.some((c) => !isClosurePartialWindow(c));
+}
+
+export function isSlotClosedByClosures(
+  dateStr: string,
+  slotHourStr: string,
+  settings?: Partial<SystemSettings> | null,
+  courtId?: string
+): boolean {
+  if (!settings) return false;
+  if (Number(settings.isBookingDisabled) === 1) {
+    if (!hasPartialClosureTimeWindow(settings)) return true;
+    if (isHourInClosureRange(slotHourStr, settings.closureStartTime, settings.closureEndTime)) return true;
+  }
+  const activeForDate = getActiveClosuresForDate(dateStr, settings, courtId);
+  for (const c of activeForDate) {
+    if (!isClosurePartialWindow(c)) return true;
+    if (isHourInClosureRange(slotHourStr, c.startTime, c.endTime)) return true;
+  }
+  return false;
+}
+
+export function getOverlappingClosureForRange(
+  dateStr: string,
+  startTime: string,
+  endTime: string,
+  settings?: Partial<SystemSettings> | null,
+  courtId?: string
+): ScheduledClosure | null {
+  if (!settings) return null;
+
+  if (Number(settings.isBookingDisabled) === 1) {
+    const overlapsGlobal =
+      !hasPartialClosureTimeWindow(settings) ||
+      doesTimeRangeOverlapClosure(startTime, endTime, settings.closureStartTime, settings.closureEndTime);
+    if (overlapsGlobal) {
+      return {
+        id: 'global-disable',
+        name: 'Facility Closed',
+        startTime: settings.closureStartTime || '',
+        endTime: settings.closureEndTime || '',
+        reason: settings.closureBannerText || settings.closureReason || '',
+        isActive: 1,
+        createdAt: ''
+      };
+    }
+  }
+
+  const activeForDate = getActiveClosuresForDate(dateStr, settings, courtId);
+  for (const c of activeForDate) {
+    if (!isClosurePartialWindow(c)) return c;
+    if (doesTimeRangeOverlapClosure(startTime, endTime, c.startTime, c.endTime)) {
+      return c;
+    }
+  }
+
+  return null;
 }
 
 export interface PhilippineNow {

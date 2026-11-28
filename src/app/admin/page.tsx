@@ -13,6 +13,11 @@ import {
   computeNoticeBannerText,
   ScheduledPriceChange,
   parseScheduledPriceChanges,
+  ScheduledClosure,
+  parseScheduledClosures,
+  getEffectiveScheduledClosures,
+  isScheduledClosureActiveOnDate,
+  isClosurePartialWindow,
   getEffectiveSlotRate,
   getEffectiveOpenPlayPrice,
   getEffectiveCourtHourlyRate,
@@ -300,6 +305,18 @@ export default function AdminPage() {
   const [settingsBookingCutoffEnabled, setSettingsBookingCutoffEnabled] = useState(false);
   const [settingsBookingCutoffStartTime, setSettingsBookingCutoffStartTime] = useState('22:00');
   const [settingsBookingCutoffEndTime, setSettingsBookingCutoffEndTime] = useState('06:00');
+  const [settingsScheduledClosures, setSettingsScheduledClosures] = useState<ScheduledClosure[]>([]);
+  const [isClosureModalOpen, setIsClosureModalOpen] = useState<boolean>(false);
+  const [editingClosureIndex, setEditingClosureIndex] = useState<number | null>(null);
+  const [closureFormName, setClosureFormName] = useState('');
+  const [closureFormScope, setClosureFormScope] = useState<'DATES' | 'DAILY'>('DATES');
+  const [closureFormStartDate, setClosureFormStartDate] = useState('');
+  const [closureFormEndDate, setClosureFormEndDate] = useState('');
+  const [closureFormAllDay, setClosureFormAllDay] = useState(false);
+  const [closureFormStartTime, setClosureFormStartTime] = useState('05:00');
+  const [closureFormEndTime, setClosureFormEndTime] = useState('13:00');
+  const [closureFormCourtIds, setClosureFormCourtIds] = useState<string[]>(['all']);
+  const [closureFormReason, setClosureFormReason] = useState('');
   const [settingsNoticeBannerEnabled, setSettingsNoticeBannerEnabled] = useState(false);
   const [settingsPin, setSettingsPin] = useState('');
   const [settingsCurrentOwnerPin, setSettingsCurrentOwnerPin] = useState('');
@@ -494,6 +511,7 @@ export default function AdminPage() {
           setSettingsBookingCutoffEnabled(Number(settingsData.settings.bookingCutoffEnabled) === 1);
           setSettingsBookingCutoffStartTime(settingsData.settings.bookingCutoffStartTime || '22:00');
           setSettingsBookingCutoffEndTime(settingsData.settings.bookingCutoffEndTime || '06:00');
+          setSettingsScheduledClosures(getEffectiveScheduledClosures(settingsData.settings));
           setSettingsNoticeBannerEnabled(Number(settingsData.settings.noticeBannerEnabled) === 1);
           setSettingsOpenPlayEnabled(settingsData.settings.openPlayEnabled !== 0);
           setSettingsOpenPlayStartTime(settingsData.settings.openPlayStartTime || '05:00');
@@ -1511,6 +1529,7 @@ export default function AdminPage() {
           bookingCutoffEnabled: settingsBookingCutoffEnabled ? 1 : 0,
           bookingCutoffStartTime: settingsBookingCutoffStartTime,
           bookingCutoffEndTime: settingsBookingCutoffEndTime,
+          scheduledClosures: JSON.stringify(settingsScheduledClosures),
           noticeBannerEnabled: settingsNoticeBannerEnabled ? 1 : 0,
           openPlayEnabled: settingsOpenPlayEnabled ? 1 : 0,
           openPlayStartTime: settingsOpenPlayStartTime,
@@ -1553,6 +1572,118 @@ export default function AdminPage() {
       console.error(err);
       setSettingsOwnerPinError(err.message || 'Failed to update settings');
     }
+  };
+
+  // Direct persistence for scheduled blocking schedules (instant add / edit / toggle / delete)
+  const persistScheduledClosures = async (updatedList: ScheduledClosure[]) => {
+    try {
+      setSettingsScheduledClosures(updatedList);
+      setSettingsClosureStartDate('');
+      setSettingsClosureEndDate('');
+      setSettingsClosureStartTime('');
+      setSettingsClosureEndTime('');
+      const res = await fetch('/api/settings', {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          scheduledClosures: JSON.stringify(updatedList),
+          closureStartDate: '',
+          closureEndDate: '',
+          closureStartTime: '',
+          closureEndTime: ''
+        })
+      });
+      const data = await res.json();
+      if (data.success && data.settings) {
+        setSettings(data.settings);
+        setSettingsScheduledClosures(parseScheduledClosures(data.settings.scheduledClosures));
+        setSettingsSavedMsg('Blocking schedule updated!');
+        setTimeout(() => setSettingsSavedMsg(''), 2500);
+      }
+    } catch (err) {
+      console.error('Failed to persist scheduled closures:', err);
+    }
+  };
+
+  const openNewClosureModal = () => {
+    setEditingClosureIndex(null);
+    setClosureFormName('');
+    setClosureFormScope('DATES');
+    setClosureFormStartDate(todayStr || '');
+    setClosureFormEndDate('');
+    setClosureFormAllDay(false);
+    setClosureFormStartTime('00:00');
+    setClosureFormEndTime('03:00');
+    setClosureFormCourtIds(['all']);
+    setClosureFormReason('');
+    setIsClosureModalOpen(true);
+  };
+
+  const openEditClosureModal = (closure: ScheduledClosure, idx: number) => {
+    setEditingClosureIndex(idx);
+    setClosureFormName(closure.name || '');
+    setClosureFormScope(closure.startDate ? 'DATES' : 'DAILY');
+    setClosureFormStartDate(closure.startDate || '');
+    setClosureFormEndDate(closure.endDate || '');
+    const isPartial = isClosurePartialWindow(closure);
+    setClosureFormAllDay(closure.startDate ? !isPartial : false);
+    setClosureFormStartTime(closure.startTime || '00:00');
+    setClosureFormEndTime(closure.endTime || '03:00');
+    setClosureFormCourtIds(
+      closure.courtIds && closure.courtIds.length > 0 && !closure.courtIds.includes('all')
+        ? closure.courtIds
+        : ['all']
+    );
+    setClosureFormReason(closure.reason || '');
+    setIsClosureModalOpen(true);
+  };
+
+  const handleSaveScheduledClosure = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!closureFormName.trim()) {
+      alert('Please enter a schedule name (e.g. Holiday Break, Private Event, Late-Night Maintenance).');
+      return;
+    }
+    if (closureFormScope === 'DATES' && !closureFormStartDate) {
+      alert('Please select a From Date for this blocking schedule.');
+      return;
+    }
+    if (closureFormScope === 'DATES' && closureFormEndDate && closureFormEndDate < closureFormStartDate) {
+      alert('To Date cannot be earlier than From Date.');
+      return;
+    }
+    const needsTimeRange = closureFormScope === 'DAILY' || !closureFormAllDay;
+    if (needsTimeRange) {
+      if (!closureFormStartTime || !closureFormEndTime || closureFormStartTime === closureFormEndTime) {
+        alert('Please select different Closed From and Closed Until hours.');
+        return;
+      }
+    }
+
+    const existing = editingClosureIndex !== null ? settingsScheduledClosures[editingClosureIndex] : null;
+    const newEntry: ScheduledClosure = {
+      id: existing?.id && existing.id !== 'legacy-closure' ? existing.id : `block-${Date.now()}`,
+      name: closureFormName.trim(),
+      startDate: closureFormScope === 'DATES' ? closureFormStartDate : '',
+      endDate: closureFormScope === 'DATES' ? closureFormEndDate : '',
+      startTime: needsTimeRange ? closureFormStartTime : '',
+      endTime: needsTimeRange ? closureFormEndTime : '',
+      courtIds: closureFormCourtIds.length === 0 || closureFormCourtIds.includes('all') ? ['all'] : closureFormCourtIds,
+      reason: closureFormReason.trim(),
+      isActive: existing?.isActive !== undefined ? existing.isActive : 1,
+      createdAt: existing?.createdAt || new Date().toISOString()
+    };
+
+    let updatedList: ScheduledClosure[];
+    if (editingClosureIndex !== null) {
+      updatedList = [...settingsScheduledClosures];
+      updatedList[editingClosureIndex] = newEntry;
+    } else {
+      updatedList = [...settingsScheduledClosures, newEntry];
+    }
+
+    await persistScheduledClosures(updatedList);
+    setIsClosureModalOpen(false);
   };
 
   // Direct persistence for scheduled price changes (for instant toggle / add / delete without full page form submission)
@@ -4977,23 +5108,10 @@ export default function AdminPage() {
                     icon: Clock,
                     badge: settingsIsBookingDisabled
                       ? { text: 'Paused', cls: 'bg-rose-500/15 text-rose-700 dark:text-rose-400' }
-                      : Boolean(
-                          todayStr &&
-                            ((settingsClosureStartDate &&
-                              settingsClosureEndDate &&
-                              todayStr >= settingsClosureStartDate &&
-                              todayStr <= settingsClosureEndDate) ||
-                              (settingsClosureStartDate && !settingsClosureEndDate && todayStr === settingsClosureStartDate))
-                        )
-                      ? { text: 'Closed', cls: 'bg-amber-500/15 text-amber-800 dark:text-amber-300' }
-                      : settingsClosureStartDate
-                      ? { text: 'Scheduled', cls: 'bg-amber-500/15 text-amber-800 dark:text-amber-300' }
-                      : Boolean(
-                          settingsClosureStartTime &&
-                            settingsClosureEndTime &&
-                            settingsClosureStartTime !== settingsClosureEndTime
-                        )
-                      ? { text: 'Hours Closed', cls: 'bg-amber-500/15 text-amber-800 dark:text-amber-300' }
+                      : settingsScheduledClosures.some((c) => isScheduledClosureActiveOnDate(todayStr, c))
+                      ? { text: `${settingsScheduledClosures.filter((c) => c.isActive !== 0).length} Active`, cls: 'bg-amber-500/15 text-amber-800 dark:text-amber-300' }
+                      : settingsScheduledClosures.some((c) => c.isActive !== 0 && c.startDate && todayStr && todayStr < c.startDate)
+                      ? { text: `${settingsScheduledClosures.filter((c) => c.isActive !== 0).length} Scheduled`, cls: 'bg-amber-500/15 text-amber-800 dark:text-amber-300' }
                       : settingsBookingCutoffEnabled
                       ? { text: 'Cutoff On', cls: 'bg-amber-500/15 text-amber-800 dark:text-amber-300' }
                       : null
@@ -5203,20 +5321,9 @@ export default function AdminPage() {
 
               {/* Facility Status & Vacation / Maintenance Closure */}
               {(() => {
-                const isScheduledClosureActiveToday = Boolean(
-                  todayStr &&
-                    ((settingsClosureStartDate &&
-                      settingsClosureEndDate &&
-                      todayStr >= settingsClosureStartDate &&
-                      todayStr <= settingsClosureEndDate) ||
-                      (settingsClosureStartDate && !settingsClosureEndDate && todayStr === settingsClosureStartDate))
-                );
-                const hasUpcomingClosure = Boolean(settingsClosureStartDate && todayStr && todayStr < settingsClosureStartDate);
-                const hasStandaloneDailyClosedHours = Boolean(
-                  !settingsClosureStartDate &&
-                    settingsClosureStartTime &&
-                    settingsClosureEndTime &&
-                    settingsClosureStartTime !== settingsClosureEndTime
+                const activeBlocksToday = settingsScheduledClosures.filter((c) => isScheduledClosureActiveOnDate(todayStr, c));
+                const upcomingBlocks = settingsScheduledClosures.filter(
+                  (c) => c.isActive !== 0 && c.startDate && todayStr && todayStr < c.startDate
                 );
 
                 return (
@@ -5231,51 +5338,24 @@ export default function AdminPage() {
                   <span className={`text-[10px] sm:text-xs px-2.5 py-0.5 rounded-full font-bold ${
                     settingsIsBookingDisabled
                       ? 'bg-rose-500/15 text-rose-700 dark:text-rose-400 border border-rose-500/30'
-                      : isScheduledClosureActiveToday || hasStandaloneDailyClosedHours
+                      : activeBlocksToday.length > 0
                       ? 'bg-amber-500/15 text-amber-800 dark:text-amber-300 border border-amber-500/30'
-                      : hasUpcomingClosure
+                      : upcomingBlocks.length > 0
                       ? 'bg-amber-500/15 text-amber-800 dark:text-amber-300 border border-amber-500/30'
                       : 'bg-emerald-500/15 text-emerald-700 dark:text-emerald-400 border border-emerald-500/30'
                   }`}>
                     {settingsIsBookingDisabled
                       ? '● Bookings Disabled'
-                      : isScheduledClosureActiveToday
-                      ? '● Scheduled Closure Active'
-                      : hasStandaloneDailyClosedHours
-                      ? `● Daily Closed Hours (${formatTime12h(settingsClosureStartTime)} - ${formatTime12h(settingsClosureEndTime)})`
-                      : hasUpcomingClosure
-                      ? '● Upcoming Closure Scheduled'
+                      : activeBlocksToday.length > 0
+                      ? `● ${activeBlocksToday.length} Block${activeBlocksToday.length === 1 ? '' : 's'} Active Today`
+                      : upcomingBlocks.length > 0
+                      ? `● ${upcomingBlocks.length} Upcoming Block${upcomingBlocks.length === 1 ? '' : 's'}`
                       : '● Accepting Bookings'}
                   </span>
                 </div>
                 <p className="text-xs text-slate-500 dark:text-slate-400">
-                  Control whether clients can book courts online. Use this when having a vacation, facility-wide maintenance, or holiday break.
+                  Control whether clients can book courts online. Pause immediately or schedule multiple future date/time blocks below.
                 </p>
-
-                {isScheduledClosureActiveToday && !settingsIsBookingDisabled && (
-                  <div className="p-3 rounded-xl bg-amber-500/10 border border-amber-500/30 flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-xs text-amber-900 dark:text-amber-200">
-                    <span>
-                      <strong>Active scheduled closure:</strong> Dates{' '}
-                      <strong>{settingsClosureStartDate}{settingsClosureEndDate ? ` to ${settingsClosureEndDate}` : ''}</strong>
-                      {settingsClosureStartTime && settingsClosureEndTime && settingsClosureStartTime !== settingsClosureEndTime
-                        ? ` (${formatTime12h(settingsClosureStartTime)} - ${formatTime12h(settingsClosureEndTime)})`
-                        : ' (All Day)'}{' '}
-                      are currently blocking client bookings.
-                    </span>
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setSettingsClosureStartDate('');
-                        setSettingsClosureEndDate('');
-                        setSettingsClosureStartTime('');
-                        setSettingsClosureEndTime('');
-                      }}
-                      className="px-2.5 py-1 rounded-lg bg-amber-600 hover:bg-amber-500 text-white font-semibold text-xs whitespace-nowrap cursor-pointer self-start sm:self-auto"
-                    >
-                      Clear Closure (then Save)
-                    </button>
-                  </div>
-                )}
 
                 {/* Master Switch */}
                 <div className="flex items-center justify-between p-3 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800">
@@ -5298,115 +5378,153 @@ export default function AdminPage() {
                   </label>
                 </div>
 
-                {/* Scheduled Vacation / Maintenance Date Range */}
-                <div className="p-3.5 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 space-y-3">
-                  <div className="flex items-center justify-between">
-                    <span className="text-xs font-bold text-slate-900 dark:text-white flex items-center gap-1.5">
-                      <Calendar className="w-3.5 h-3.5 text-lime-600 dark:text-lime-400" />
-                      Scheduled Vacation / Closure Period (Optional)
-                    </span>
-                    {(settingsClosureStartDate || settingsClosureEndDate) && (
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setSettingsClosureStartDate('');
-                          setSettingsClosureEndDate('');
-                        }}
-                        className="text-[10px] text-rose-600 dark:text-rose-400 hover:underline cursor-pointer"
-                      >
-                        Clear Dates
-                      </button>
-                    )}
-                  </div>
-                  <p className="text-[11px] text-slate-500 dark:text-slate-400">
-                    If configured, dates inside this period will be automatically blocked for reservations, while future dates remain open.
-                  </p>
-                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                {/* Scheduled Booking Blocks List */}
+                <div className="p-4 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 space-y-3.5">
+                  <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
                     <div>
-                      <label className="block text-[11px] font-semibold text-slate-600 dark:text-slate-400 mb-1">
-                        From Date
-                      </label>
-                      <input
-                        type="date"
-                        value={settingsClosureStartDate}
-                        onChange={(e) => setSettingsClosureStartDate(e.target.value)}
-                        className="w-full px-3 py-2 bg-slate-50 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 rounded-xl text-xs text-slate-900 dark:text-white [color-scheme:light] dark:[color-scheme:dark]"
-                      />
+                      <span className="text-xs font-bold text-slate-900 dark:text-white flex items-center gap-1.5">
+                        <Calendar className="w-3.5 h-3.5 text-lime-700 dark:text-lime-400" />
+                        Scheduled Booking Blocks
+                      </span>
+                      <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5">
+                        Add future dates, partial closed hours, or daily recurring maintenance blocks. Changes save immediately.
+                      </p>
                     </div>
-                    <div>
-                      <label className="block text-[11px] font-semibold text-slate-600 dark:text-slate-400 mb-1">
-                        To Date (Inclusive)
-                      </label>
-                      <input
-                        type="date"
-                        value={settingsClosureEndDate}
-                        min={settingsClosureStartDate || undefined}
-                        onChange={(e) => setSettingsClosureEndDate(e.target.value)}
-                        className="w-full px-3 py-2 bg-slate-50 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 rounded-xl text-xs text-slate-900 dark:text-white [color-scheme:light] dark:[color-scheme:dark]"
-                      />
-                    </div>
+                    <button
+                      type="button"
+                      onClick={openNewClosureModal}
+                      className="self-start sm:self-auto px-3 py-1.5 rounded-xl bg-lime-500 hover:bg-lime-400 text-slate-950 font-bold text-xs flex items-center gap-1.5 transition-colors cursor-pointer whitespace-nowrap"
+                    >
+                      <Plus className="w-3.5 h-3.5 stroke-[2.5]" />
+                      <span>Add Block Schedule</span>
+                    </button>
                   </div>
-                </div>
 
-                {/* Specific Closure Time Window (e.g. morning closed, evening open) */}
-                <div className="p-3.5 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 space-y-3">
-                  <div className="flex items-center justify-between">
-                    <span className="text-xs font-bold text-slate-900 dark:text-white flex items-center gap-1.5">
-                      <Clock className="w-3.5 h-3.5 text-lime-600 dark:text-lime-400" />
-                      Closure Hours / Time Window (Optional)
-                    </span>
-                    {(settingsClosureStartTime || settingsClosureEndTime) && (
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setSettingsClosureStartTime('');
-                          setSettingsClosureEndTime('');
-                        }}
-                        className="text-[10px] text-rose-600 dark:text-rose-400 hover:underline cursor-pointer"
-                      >
-                        Reset to All-Day
-                      </button>
-                    )}
-                  </div>
-                  <p className="text-[11px] text-slate-500 dark:text-slate-400">
-                    Specify hours (e.g. 12:00 AM to 3:00 AM or 5:00 AM to 1:00 PM) to close only those court slots. If no dates are set above, this applies every day; select a From Date above to limit it to specific date(s). Leave blank for an all-day closure when dates or Disable All are active.
-                  </p>
-                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                    <div>
-                      <label className="block text-[11px] font-semibold text-slate-600 dark:text-slate-400 mb-1">
-                        Closed From
-                      </label>
-                      <select
-                        value={settingsClosureStartTime}
-                        onChange={(e) => setSettingsClosureStartTime(e.target.value)}
-                        className="w-full px-3 py-2 bg-slate-50 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 rounded-xl text-xs text-slate-900 dark:text-white"
-                      >
-                        <option value="">-- All Day (Entire Day Closed) --</option>
-                        {HOUR_OPTIONS.map((h) => (
-                          <option key={h.value} value={h.value}>
-                            {h.label} ({h.value})
-                          </option>
-                        ))}
-                      </select>
+                  {settingsScheduledClosures.length === 0 ? (
+                    <div className="p-5 rounded-xl border border-dashed border-slate-300 dark:border-slate-700 text-center text-xs text-slate-500 dark:text-slate-400">
+                      No blocking schedules configured. All dates and operating hours are open for booking.
                     </div>
-                    <div>
-                      <label className="block text-[11px] font-semibold text-slate-600 dark:text-slate-400 mb-1">
-                        Closed Until (Reopens at)
-                      </label>
-                      <select
-                        value={settingsClosureEndTime}
-                        onChange={(e) => setSettingsClosureEndTime(e.target.value)}
-                        className="w-full px-3 py-2 bg-slate-50 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 rounded-xl text-xs text-slate-900 dark:text-white"
-                      >
-                        <option value="">-- All Day (Entire Day Closed) --</option>
-                        {HOUR_OPTIONS.map((h) => (
-                          <option key={h.value} value={h.value}>
-                            {h.label} ({h.value})
-                          </option>
-                        ))}
-                      </select>
+                  ) : (
+                    <div className="space-y-2.5">
+                      {settingsScheduledClosures.map((item, idx) => {
+                        const isPaused = item.isActive !== undefined && Number(item.isActive) === 0;
+                        const isDaily = !item.startDate;
+                        const isActiveToday = !isPaused && isScheduledClosureActiveOnDate(todayStr, item);
+                        const isUpcoming = !isPaused && Boolean(item.startDate && todayStr && todayStr < item.startDate);
+                        const isEnded = !isPaused && Boolean(item.startDate && todayStr && todayStr > (item.endDate || item.startDate));
+                        const isPartial = isClosurePartialWindow(item);
+
+                        return (
+                          <div
+                            key={item.id || idx}
+                            className={`p-3.5 rounded-xl border flex flex-col sm:flex-row sm:items-center justify-between gap-3 transition-colors ${
+                              isPaused || isEnded
+                                ? 'bg-slate-50/70 dark:bg-slate-800/40 border-slate-200 dark:border-slate-800 opacity-70'
+                                : isActiveToday
+                                ? 'bg-amber-500/[0.06] dark:bg-amber-500/[0.08] border-amber-400/50 dark:border-amber-500/40'
+                                : 'bg-slate-50/60 dark:bg-slate-800/50 border-slate-200 dark:border-slate-700/80'
+                            }`}
+                          >
+                            <div className="space-y-1 min-w-0">
+                              <div className="flex flex-wrap items-center gap-2">
+                                <span className="font-bold text-xs sm:text-sm text-slate-950 dark:text-white">
+                                  {item.name}
+                                </span>
+                                {isPaused ? (
+                                  <span className="text-[10px] px-2 py-0.5 rounded-full font-semibold bg-slate-200 dark:bg-slate-700 text-slate-600 dark:text-slate-300">
+                                    Paused
+                                  </span>
+                                ) : isActiveToday ? (
+                                  <span className="text-[10px] px-2 py-0.5 rounded-full font-semibold bg-amber-500/15 text-amber-800 dark:text-amber-300 border border-amber-500/30">
+                                    {isDaily ? 'Daily Active' : 'Active Today'}
+                                  </span>
+                                ) : isUpcoming ? (
+                                  <span className="text-[10px] px-2 py-0.5 rounded-full font-semibold bg-blue-500/15 text-blue-700 dark:text-blue-400 border border-blue-500/30">
+                                    Upcoming
+                                  </span>
+                                ) : (
+                                  <span className="text-[10px] px-2 py-0.5 rounded-full font-semibold bg-slate-200 dark:bg-slate-700 text-slate-500 dark:text-slate-400">
+                                    Ended
+                                  </span>
+                                )}
+                              </div>
+
+                              <div className="flex flex-wrap items-center gap-x-3 gap-y-0.5 text-xs text-slate-600 dark:text-slate-400 tabular-nums">
+                                <span className="flex items-center gap-1 font-medium text-slate-800 dark:text-slate-200">
+                                  <Calendar className="w-3 h-3 text-slate-400" />
+                                  {isDaily
+                                    ? 'Every Day'
+                                    : item.endDate && item.endDate !== item.startDate
+                                    ? `${item.startDate} to ${item.endDate}`
+                                    : item.startDate}
+                                </span>
+                                <span className="flex items-center gap-1 font-medium text-slate-800 dark:text-slate-200">
+                                  <Clock className="w-3 h-3 text-slate-400" />
+                                  {isPartial
+                                    ? `${formatTime12h(item.startTime)} - ${formatTime12h(item.endTime)}`
+                                    : 'All Day'}
+                                </span>
+                                <span className="flex items-center gap-1 font-medium text-slate-800 dark:text-slate-200">
+                                  <Layers className="w-3 h-3 text-slate-400" />
+                                  {!item.courtIds || item.courtIds.length === 0 || item.courtIds.includes('all')
+                                    ? 'All Courts'
+                                    : item.courtIds
+                                        .map((cid) => courts.find((ct) => ct.id === cid)?.name || cid)
+                                        .join(', ')}
+                                </span>
+                              </div>
+
+                              {item.reason && (
+                                <p className="text-[11px] text-slate-500 dark:text-slate-400 truncate max-w-xl">
+                                  Notice: {item.reason}
+                                </p>
+                              )}
+                            </div>
+
+                            <div className="flex items-center gap-1.5 self-end sm:self-center flex-shrink-0">
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  const updated = settingsScheduledClosures.map((c, i) =>
+                                    i === idx ? { ...c, isActive: isPaused ? 1 : 0 } : c
+                                  );
+                                  persistScheduledClosures(updated);
+                                }}
+                                className={`px-2.5 py-1 rounded-lg text-[11px] font-semibold border transition-colors cursor-pointer ${
+                                  isPaused
+                                    ? 'bg-emerald-50 dark:bg-emerald-950/30 text-emerald-700 dark:text-emerald-400 border-emerald-200 dark:border-emerald-800/60 hover:bg-emerald-100'
+                                    : 'bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 border-slate-200 dark:border-slate-700 hover:bg-slate-200'
+                                }`}
+                              >
+                                {isPaused ? 'Resume' : 'Pause'}
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => openEditClosureModal(item, idx)}
+                                className="p-1.5 rounded-lg text-slate-600 dark:text-slate-300 hover:bg-slate-200 dark:hover:bg-slate-700 transition-colors cursor-pointer"
+                                title="Edit schedule"
+                              >
+                                <Edit2 className="w-3.5 h-3.5" />
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  if (confirm(`Delete blocking schedule "${item.name}"?`)) {
+                                    const updated = settingsScheduledClosures.filter((_, i) => i !== idx);
+                                    persistScheduledClosures(updated);
+                                  }
+                                }}
+                                className="p-1.5 rounded-lg text-rose-600 dark:text-rose-400 hover:bg-rose-500/15 transition-colors cursor-pointer"
+                                title="Delete schedule"
+                              >
+                                <Trash2 className="w-3.5 h-3.5" />
+                              </button>
+                            </div>
+                          </div>
+                        );
+                      })}
                     </div>
-                  </div>
+                  )}
                 </div>
 
                 {/* Daily Same-Day Booking Cutoff (Current Clock Time / PH Time) */}
@@ -7535,6 +7653,254 @@ export default function AdminPage() {
       )}
 
       {/* Schedule Price Change Modal */}
+      {/* Add / Edit Scheduled Blocking Modal */}
+      {isClosureModalOpen && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-2 sm:p-4 bg-slate-950/75 dark:bg-slate-950/85 backdrop-blur-sm overflow-hidden">
+          <div className="relative w-full max-w-lg max-h-[92dvh] bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-5 sm:p-6 shadow-2xl flex flex-col overflow-hidden animate-in fade-in zoom-in-95">
+            <div className="flex-shrink-0 flex items-center justify-between pb-3.5 border-b border-slate-200 dark:border-slate-800">
+              <div>
+                <h3 className="text-base font-bold text-slate-950 dark:text-white">
+                  {editingClosureIndex !== null ? 'Edit Blocking Schedule' : 'Add Blocking Schedule'}
+                </h3>
+                <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
+                  Schedule future dates, partial closed hours, or daily recurring maintenance.
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setIsClosureModalOpen(false)}
+                className="p-1.5 rounded-lg text-slate-400 hover:text-slate-700 dark:hover:text-white hover:bg-slate-100 dark:hover:bg-slate-800 cursor-pointer"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            <form onSubmit={handleSaveScheduledClosure} className="mt-4 space-y-4 overflow-y-auto pr-1">
+              <div>
+                <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">
+                  Schedule Name <span className="text-rose-500">*</span>
+                </label>
+                <input
+                  type="text"
+                  required
+                  placeholder="e.g. Christmas Break, Private Tournament, Late-Night Maintenance"
+                  value={closureFormName}
+                  onChange={(e) => setClosureFormName(e.target.value)}
+                  className="w-full px-3.5 py-2 bg-slate-50 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 rounded-xl text-xs sm:text-sm text-slate-900 dark:text-white focus:outline-none focus:border-lime-500"
+                />
+              </div>
+
+              {/* Scope Selector */}
+              <div>
+                <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1.5">
+                  Apply To
+                </label>
+                <div className="grid grid-cols-2 gap-2 p-1 rounded-xl bg-slate-100 dark:bg-slate-800">
+                  <button
+                    type="button"
+                    onClick={() => setClosureFormScope('DATES')}
+                    className={`py-2 rounded-lg text-xs font-semibold transition-colors cursor-pointer ${
+                      closureFormScope === 'DATES'
+                        ? 'bg-white dark:bg-slate-900 text-slate-950 dark:text-white shadow-xs'
+                        : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
+                    }`}
+                  >
+                    Specific Date(s)
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setClosureFormScope('DAILY');
+                      setClosureFormAllDay(false);
+                    }}
+                    className={`py-2 rounded-lg text-xs font-semibold transition-colors cursor-pointer ${
+                      closureFormScope === 'DAILY'
+                        ? 'bg-white dark:bg-slate-900 text-slate-950 dark:text-white shadow-xs'
+                        : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
+                    }`}
+                  >
+                    Every Day (Recurring)
+                  </button>
+                </div>
+              </div>
+
+              {/* Courts Affected Selector */}
+              <div>
+                <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1.5">
+                  Courts Affected
+                </label>
+                <div className="flex flex-wrap gap-2">
+                  <button
+                    type="button"
+                    onClick={() => setClosureFormCourtIds(['all'])}
+                    className={`px-3 py-1.5 rounded-xl text-xs font-semibold border transition-colors cursor-pointer ${
+                      closureFormCourtIds.includes('all') || closureFormCourtIds.length === 0
+                        ? 'bg-lime-500 text-slate-950 border-lime-500'
+                        : 'bg-slate-50 dark:bg-slate-800 text-slate-700 dark:text-slate-300 border-slate-300 dark:border-slate-700 hover:border-slate-400'
+                    }`}
+                  >
+                    All Courts ({courts.length})
+                  </button>
+                  {courts.map((court) => {
+                    const isSelected = !closureFormCourtIds.includes('all') && closureFormCourtIds.includes(court.id);
+                    return (
+                      <button
+                        key={court.id}
+                        type="button"
+                        onClick={() => {
+                          if (courts.length <= 2) {
+                            // With 2 courts, treat All Courts / Court 1 / Court 2 as direct options
+                            setClosureFormCourtIds(isSelected ? ['all'] : [court.id]);
+                            return;
+                          }
+                          if (closureFormCourtIds.includes('all')) {
+                            setClosureFormCourtIds([court.id]);
+                          } else if (isSelected) {
+                            const next = closureFormCourtIds.filter((id) => id !== court.id);
+                            setClosureFormCourtIds(next.length > 0 ? next : ['all']);
+                          } else {
+                            setClosureFormCourtIds([...closureFormCourtIds, court.id]);
+                          }
+                        }}
+                        className={`px-3 py-1.5 rounded-xl text-xs font-semibold border transition-colors cursor-pointer ${
+                          isSelected
+                            ? 'bg-amber-500 text-slate-950 border-amber-500'
+                            : 'bg-slate-50 dark:bg-slate-800 text-slate-700 dark:text-slate-300 border-slate-300 dark:border-slate-700 hover:border-slate-400'
+                        }`}
+                      >
+                        {court.name}
+                      </button>
+                    );
+                  })}
+                </div>
+                <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-1">
+                  Choose All Courts or select specific court(s) only.
+                </p>
+              </div>
+
+              {/* Date Range (when Specific Date(s)) */}
+              {closureFormScope === 'DATES' && (
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                  <div>
+                    <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">
+                      From Date <span className="text-rose-500">*</span>
+                    </label>
+                    <input
+                      type="date"
+                      required
+                      value={closureFormStartDate}
+                      onChange={(e) => setClosureFormStartDate(e.target.value)}
+                      className="w-full px-3 py-2 bg-slate-50 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 rounded-xl text-xs text-slate-900 dark:text-white [color-scheme:light] dark:[color-scheme:dark]"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">
+                      To Date (Optional)
+                    </label>
+                    <input
+                      type="date"
+                      value={closureFormEndDate}
+                      min={closureFormStartDate || undefined}
+                      onChange={(e) => setClosureFormEndDate(e.target.value)}
+                      className="w-full px-3 py-2 bg-slate-50 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 rounded-xl text-xs text-slate-900 dark:text-white [color-scheme:light] dark:[color-scheme:dark]"
+                    />
+                  </div>
+                </div>
+              )}
+
+              {/* Time Scope */}
+              {closureFormScope === 'DATES' && (
+                <div className="flex items-center justify-between p-3 rounded-xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700">
+                  <div>
+                    <span className="text-xs font-semibold text-slate-900 dark:text-white block">
+                      Block Entire Day (All-Day)
+                    </span>
+                    <span className="text-[11px] text-slate-500 dark:text-slate-400">
+                      Turn off to block only a specific time range on the selected date(s).
+                    </span>
+                  </div>
+                  <label className="relative inline-flex items-center cursor-pointer ml-3 flex-shrink-0">
+                    <input
+                      type="checkbox"
+                      checked={closureFormAllDay}
+                      onChange={(e) => setClosureFormAllDay(e.target.checked)}
+                      className="sr-only peer"
+                    />
+                    <div className="w-11 h-6 bg-slate-200 peer-focus:outline-none rounded-full peer dark:bg-slate-700 peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-slate-300 after:border after:rounded-full after:h-5 after:w-5 after:transition-all dark:border-slate-600 peer-checked:bg-amber-500"></div>
+                  </label>
+                </div>
+              )}
+
+              {(closureFormScope === 'DAILY' || !closureFormAllDay) && (
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                  <div>
+                    <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">
+                      Closed From
+                    </label>
+                    <select
+                      value={closureFormStartTime}
+                      onChange={(e) => setClosureFormStartTime(e.target.value)}
+                      className="w-full px-3 py-2 bg-slate-50 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 rounded-xl text-xs text-slate-900 dark:text-white"
+                    >
+                      {HOUR_OPTIONS.map((h) => (
+                        <option key={h.value} value={h.value}>
+                          {h.label} ({h.value})
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                  <div>
+                    <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">
+                      Closed Until (Reopens at)
+                    </label>
+                    <select
+                      value={closureFormEndTime}
+                      onChange={(e) => setClosureFormEndTime(e.target.value)}
+                      className="w-full px-3 py-2 bg-slate-50 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 rounded-xl text-xs text-slate-900 dark:text-white"
+                    >
+                      {HOUR_OPTIONS.map((h) => (
+                        <option key={h.value} value={h.value}>
+                          {h.label} ({h.value})
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                </div>
+              )}
+
+              <div>
+                <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">
+                  Client Notice / Reason (Optional)
+                </label>
+                <input
+                  type="text"
+                  placeholder="e.g. Closed for private tournament. Regular play resumes at 1:00 PM."
+                  value={closureFormReason}
+                  onChange={(e) => setClosureFormReason(e.target.value)}
+                  className="w-full px-3.5 py-2 bg-slate-50 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 rounded-xl text-xs text-slate-900 dark:text-white focus:outline-none focus:border-lime-500"
+                />
+              </div>
+
+              <div className="flex items-center justify-end gap-2 pt-3 border-t border-slate-200 dark:border-slate-800">
+                <button
+                  type="button"
+                  onClick={() => setIsClosureModalOpen(false)}
+                  className="px-4 py-2 rounded-xl bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 text-xs font-semibold hover:bg-slate-200 dark:hover:bg-slate-700 cursor-pointer"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="submit"
+                  className="px-5 py-2 rounded-xl bg-lime-500 hover:bg-lime-400 text-slate-950 font-bold text-xs shadow-sm cursor-pointer"
+                >
+                  {editingClosureIndex !== null ? 'Update Schedule' : 'Add Schedule'}
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
       {isPriceChangeModalOpen && (
         <div className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-slate-950/80 backdrop-blur-sm animate-in fade-in duration-200">
           <div className="relative w-full max-w-md bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-3xl p-5 sm:p-6 shadow-2xl flex flex-col overflow-hidden animate-in zoom-in-95 max-h-[92dvh]">

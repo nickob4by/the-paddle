@@ -41,6 +41,7 @@ export default function HomePage() {
   const [bookingCutoffEndTime, setBookingCutoffEndTime] = useState<string>('');
   const [noticeBannerEnabled, setNoticeBannerEnabled] = useState<boolean>(false);
   const [scheduledPriceChanges, setScheduledPriceChanges] = useState<string>('[]');
+  const [scheduledClosures, setScheduledClosures] = useState<string>('[]');
   const [openPlaySettings, setOpenPlaySettings] = useState<{
     openPlayEnabled?: number;
     openPlayStartTime?: string;
@@ -109,6 +110,7 @@ export default function HomePage() {
         setBookingCutoffEndTime(cutoffEnd || '');
         setNoticeBannerEnabled(Number(noticeBannerEnabled) === 1);
         setScheduledPriceChanges(settingsData.settings.scheduledPriceChanges || '[]');
+        setScheduledClosures(settingsData.settings.scheduledClosures || '[]');
         setOpenPlaySettings({
           openPlayEnabled: Number(openPlayEnabled),
           openPlayStartTime,
@@ -325,6 +327,7 @@ export default function HomePage() {
                 closureEndDate={closureEndDate}
                 closureStartTime={closureStartTime}
                 closureEndTime={closureEndTime}
+                scheduledClosures={scheduledClosures}
                 bookingCutoffEnabled={bookingCutoffEnabled}
                 bookingCutoffStartTime={bookingCutoffStartTime}
                 bookingCutoffEndTime={bookingCutoffEndTime}
